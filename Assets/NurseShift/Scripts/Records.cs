@@ -482,7 +482,7 @@ namespace NurseShift
             sim?.Play("choose");
             var card = UIKit.Card(canvas, "Achievement toast", Palette.A(Palette.Panel, 0.96f), Palette.A(a.tint, 0.7f));
             var outer = (RectTransform)card.transform.parent.parent;
-            outer.At(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -132), new Vector2(520, 104));
+            outer.At(new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(520, 104));   // bottom centre: clear of the report title and the clock
             foreach (var img in outer.GetComponentsInChildren<Image>()) img.raycastTarget = false;
             var g = outer.gameObject.AddComponent<CanvasGroup>();
             g.blocksRaycasts = false;

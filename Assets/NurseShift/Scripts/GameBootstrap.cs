@@ -271,6 +271,7 @@ namespace NurseShift
                 CharacterAnimator.DebugIll = CharacterAnimator.DebugIll < 0f ? 0f : CharacterAnimator.DebugIll < 0.4f ? 0.6f : CharacterAnimator.DebugIll < 0.9f ? 1f : -1f;
             if (kb.f9Key.wasPressedThisFrame && (inspect >= 0 || scenic >= 0)) { inspect = -1; scenic = -1; player.controlsCamera = started && !reportShown; }
             if (kb.f4Key.wasPressedThisFrame && started && !reportShown && Application.isEditor) sim.minute = Mathf.Max(sim.minute, ShiftSim.ShiftLength - 0.5f);   // editor only: jump to the end of the shift
+            if (kb.f3Key.wasPressedThisFrame && started && !reportShown && Application.isEditor) sim.minute = Mathf.Min(sim.minute + 30f, ShiftSim.ShiftLength - 1f);   // editor only: skip 30 minutes
             if (kb.mKey.wasPressedThisFrame) { GameSettings.Muted = !GameSettings.Muted; sim.Say(GameSettings.Muted ? "Sound muted (M)" : "Sound on (M)", Palette.TextDim); }
             if (kb.f8Key.wasPressedThisFrame) scenic = -1;
             if (kb.f5Key.wasPressedThisFrame && started) { scenic = (scenic + 1) % ScenicShots.Length; inspect = -1; }
