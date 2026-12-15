@@ -1,279 +1,609 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Animations;
-using UnityEngine.Playables;
 
 namespace NurseShift
 {
     /// <summary>
-    /// Rigged Quaternius (CC0) people for patients and staff. The base bodies come in underwear, so clothing
-    /// (scrubs, hospital gowns, non-slip socks) is painted into a copy of the skin texture per body part, using the skin weights.
+    /// Chunky arcade people, built entirely in code: big heads, readable faces, rounded bodies and
+    /// procedural animation (walk, jog, talk, sit and type, lie in bed, blink, breathe, look at you).
+    /// Everything is made of a few generated "blob" meshes, so no external art is needed.
     /// </summary>
     public static class CharacterFactory
     {
         public enum Outfit { Scrubs, Gown }
 
-        static bool tried, ok;
-        static GameObject female, male;
-        static readonly Dictionary<string, AnimationClip> clips = new Dictionary<string, AnimationClip>();
-        static readonly Dictionary<string, Material> matCache = new Dictionary<string, Material>();
+        public static bool Available => true;
 
-        public static bool Available { get { Load(); return ok; } }
-
-        static void Load()
+        // Play mode runs without a domain reload in this project, so statics are reset by hand.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
         {
-            if (tried) return;
-            tried = true;
-            female = Resources.Load<GameObject>("Characters/Superhero_Female_FullBody");
-            male = Resources.Load<GameObject>("Characters/Superhero_Male_FullBody");
-            foreach (var c in Resources.LoadAll<AnimationClip>("Characters/UAL1_Standard"))
-                if (!c.name.StartsWith("__preview__")) clips[c.name] = c;
-            ok = female != null && male != null && clips.ContainsKey("Idle_Loop");
-            if (!ok) Debug.Log("[NurseShift] Character models not found, using simple bodies.");
+            MeshGen.Clear();
+            prims.Clear();
+            Interactable.All.Clear();
+            Door.Movers.Clear();
         }
 
-        public static AnimationClip Clip(string name) { Load(); return clips.TryGetValue(name, out var c) ? c : null; }
+        /// <summary>Reference height of the figure before scaling (feet to top of the hair).</summary>
+        public const float RefHeight = 1.65f;
+        public const float HipY = 0.62f;
+        public const float SeatHipY = 0.72f;   // perched on a high station stool
 
-        // ------------------------------------------------------------------ build
-
+        /// <summary>Builds a character. The root sits at the feet and faces +Z. A CharacterAnimator is attached.</summary>
         public static GameObject Create(Transform parent, bool isFemale, Color skin, Outfit outfit, Color cloth, string hair, Color hairColor, float height)
         {
-            Load();
-            if (!ok) return null;
-            var go = Object.Instantiate(isFemale ? female : male, parent, false);
-            go.name = "Character";
-            foreach (var t in go.GetComponentsInChildren<Transform>()) t.gameObject.layer = parent.gameObject.layer;
-            var anim = go.GetComponent<Animator>();
-            if (anim) { anim.applyRootMotion = false; anim.cullingMode = AnimatorCullingMode.AlwaysAnimate; anim.runtimeAnimatorController = null; }
+            var root = new GameObject("Character");
+            root.layer = parent.gameObject.layer;
+            root.transform.SetParent(parent, false);
+            var r = new Rig { female = isFemale };
+            int seedInt = Mathf.Abs((int)(skin.r * 997 + cloth.g * 641 + cloth.b * 211 + height * 313) + (isFemale ? 7 : 0) + (hair ?? "").Length * 31);
+            var rnd = new System.Random(seedInt);
+            bool scrubs = outfit == Outfit.Scrubs;
 
-            bool dark = skin.r * 0.3f + skin.g * 0.59f + skin.b * 0.11f < 0.45f;
-            var bones = new Dictionary<string, Transform>();
-            foreach (var t in go.GetComponentsInChildren<Transform>()) bones[t.name] = t;
+            // ---------------- colours and materials
+            Color skinShade = Color.Lerp(skin, new Color(0.45f, 0.25f, 0.2f), 0.2f);
+            Color top = cloth;
+            Color bottom = scrubs ? Color.Lerp(cloth, Color.black, 0.22f) : cloth;
+            Color shoe = scrubs ? new Color(0.93f, 0.94f, 0.96f) : new Color(0.98f, 0.78f, 0.22f);   // white clogs / yellow grip socks
+            var mSkin = Mats.Get(skin, 0.38f);
+            var mSkinShade = Mats.Get(skinShade, 0.3f);
+            var mTop = Mats.Get(top, 0.12f);
+            var mTopDark = Mats.Get(Color.Lerp(top, Color.black, 0.18f), 0.12f);
+            var mBottom = Mats.Get(bottom, 0.12f);
+            var mShoe = Mats.Get(shoe, 0.45f);
+            var mSole = Mats.Get(new Color(0.55f, 0.58f, 0.62f), 0.3f);
+            var mHair = Mats.Get(hairColor, 0.42f);
+            var mWhite = Mats.Get(new Color(0.97f, 0.97f, 0.99f), 0.7f);
+            var mPupil = Mats.Get(new Color(0.07f, 0.06f, 0.09f), 0.85f);
+            var mBrow = Mats.Get(Color.Lerp(hairColor, Color.black, 0.35f), 0.2f);
+            var mMouth = Mats.Get(new Color(0.32f, 0.1f, 0.12f), 0.3f);
+            var mBlush = Mats.Get(Color.Lerp(skin, new Color(1f, 0.45f, 0.5f), 0.3f), 0.2f);
+            var mMetal = Mats.Get(new Color(0.75f, 0.78f, 0.82f), 0.85f);
+            var mTube = Mats.Get(new Color(0.16f, 0.17f, 0.2f), 0.5f);
 
-            float h = 1.8f;
-            foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>())
+            // ---------------- skeleton
+            var t = root.transform;
+            r.hips = Pivot(t, "Hips", new Vector3(0, HipY, 0));
+            r.spine = Pivot(r.hips, "Spine", new Vector3(0, 0.04f, 0));
+            r.chest = Pivot(r.spine, "Chest", Vector3.zero);
+            r.neck = Pivot(r.spine, "Neck", new Vector3(0, 0.46f, 0));
+            r.head = Pivot(r.neck, "Head", new Vector3(0, 0.02f, 0));
+            float shoulderX = isFemale ? 0.215f : 0.245f;
+            r.armL = Pivot(r.spine, "ShoulderL", new Vector3(-shoulderX, 0.39f, 0));
+            r.armR = Pivot(r.spine, "ShoulderR", new Vector3(shoulderX, 0.39f, 0));
+            r.elbowL = Pivot(r.armL, "ElbowL", new Vector3(0, -0.22f, 0));
+            r.elbowR = Pivot(r.armR, "ElbowR", new Vector3(0, -0.22f, 0));
+            r.legL = Pivot(r.hips, "HipL", new Vector3(-0.105f, -0.03f, 0));
+            r.legR = Pivot(r.hips, "HipR", new Vector3(0.105f, -0.03f, 0));
+            r.kneeL = Pivot(r.legL, "KneeL", new Vector3(0, -0.27f, 0));
+            r.kneeR = Pivot(r.legR, "KneeR", new Vector3(0, -0.27f, 0));
+            r.footL = Pivot(r.kneeL, "FootL", new Vector3(0, -0.26f, 0));
+            r.footR = Pivot(r.kneeR, "FootR", new Vector3(0, -0.26f, 0));
+
+            // ---------------- torso
+            float shoulderTaper = isFemale ? 0.92f : 1.08f;
+            float hipTaper = isFemale ? 1.02f : 0.9f;
+            Part(r.chest, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.55f, 0.55f, hipTaper, shoulderTaper), mTop,
+                 new Vector3(0, 0.23f, 0), new Vector3(isFemale ? 0.43f : 0.47f, 0.5f, isFemale ? 0.29f : 0.31f));
+            Part(r.hips, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.6f, 0.6f), scrubs ? mBottom : mTop,
+                 new Vector3(0, -0.02f, 0), new Vector3(isFemale ? 0.42f : 0.4f, 0.2f, 0.29f));
+
+            if (scrubs)
             {
-                smr.updateWhenOffscreen = true;
-                smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-                string n = smr.name.ToLower();
-                if (n.Contains("eye") && !n.Contains("brow")) smr.sharedMaterial = TexMat("Characters/T_Eye_Brown", Color.white, 0.8f);
-                else if (n.Contains("brow")) smr.sharedMaterial = HairMat(hairColor);
-                else
+                // V-neck, breast pocket with pens, ID badge, stethoscope
+                // V-neck: a skin diamond whose lower half shows below the neckline, edged with piping
+                Part(r.chest, PrimitiveMesh(PrimitiveType.Cube), mSkin, new Vector3(0, 0.455f, 0.118f), new Vector3(0.12f, 0.12f, 0.03f), new Vector3(-22f, 0, 45f));
+                Part(r.chest, PrimitiveMesh(PrimitiveType.Cube), mTopDark, new Vector3(-0.045f, 0.43f, 0.128f), new Vector3(0.016f, 0.13f, 0.02f), new Vector3(-22f, 0, 42f));
+                Part(r.chest, PrimitiveMesh(PrimitiveType.Cube), mTopDark, new Vector3(0.045f, 0.43f, 0.128f), new Vector3(0.016f, 0.13f, 0.02f), new Vector3(-22f, 0, -42f));
+                Part(r.chest, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.3f, 0.3f), mTopDark, new Vector3(-0.12f, 0.27f, 0.15f), new Vector3(0.12f, 0.11f, 0.02f));
+                Part(r.chest, PrimitiveMesh(PrimitiveType.Cylinder), Mats.Get(new Color(0.2f, 0.35f, 0.85f), 0.5f), new Vector3(-0.095f, 0.335f, 0.155f), new Vector3(0.016f, 0.035f, 0.016f));
+                Part(r.chest, PrimitiveMesh(PrimitiveType.Cylinder), Mats.Get(new Color(0.85f, 0.2f, 0.25f), 0.5f), new Vector3(-0.122f, 0.33f, 0.157f), new Vector3(0.016f, 0.03f, 0.016f));
+                Part(r.chest, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.25f, 0.25f), mWhite, new Vector3(0.13f, 0.17f, 0.15f), new Vector3(0.085f, 0.11f, 0.015f));
+                Part(r.chest, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.25f, 0.25f), Mats.Get(Palette.Accent, 0.4f), new Vector3(0.13f, 0.205f, 0.156f), new Vector3(0.087f, 0.025f, 0.012f));
+                // stethoscope: a loop around the neck, two tubes down the chest, the bell on one side
+                Part(r.chest, MeshGen.Arc(0.12f, 0.013f, 230f, 24, 8), mTube, new Vector3(0, 0.465f, 0.095f), Vector3.one, new Vector3(-78f, 0, 0)).name = "Stethoscope";
+                Part(r.chest, PrimitiveMesh(PrimitiveType.Capsule), mTube, new Vector3(-0.085f, 0.36f, 0.148f), new Vector3(0.026f, 0.075f, 0.026f), new Vector3(-12f, 0, -8f));
+                Part(r.chest, PrimitiveMesh(PrimitiveType.Capsule), mTube, new Vector3(0.085f, 0.36f, 0.148f), new Vector3(0.026f, 0.075f, 0.026f), new Vector3(-12f, 0, 8f));
+                Part(r.chest, Round(), mMetal, new Vector3(0.098f, 0.285f, 0.16f), new Vector3(0.055f, 0.055f, 0.03f));
+            }
+            else
+            {
+                // gown: round neckline and a soft dotted print
+                Part(r.chest, Round(), mSkin, new Vector3(0, 0.44f, 0.06f), new Vector3(0.18f, 0.1f, 0.12f));
+                var dot = Mats.Get(Color.Lerp(top, Color.white, 0.5f), 0.15f);
+                for (int i = 0; i < 7; i++)
                 {
-                    smr.sharedMaterial = BodyMat(smr, isFemale, dark, outfit, cloth);
-                    h = smr.sharedMesh.bounds.size.y * smr.transform.lossyScale.y / Mathf.Max(0.0001f, go.transform.lossyScale.y);
+                    float x = -0.15f + (i % 4) * 0.1f + (i >= 4 ? 0.05f : 0);
+                    float y = i >= 4 ? 0.14f : 0.3f;
+                    Part(r.chest, Round(), dot, new Vector3(x, y, 0.152f), new Vector3(0.035f, 0.035f, 0.012f));
                 }
             }
-            if (!string.IsNullOrEmpty(hair)) AddHair(go, bones, hair, hairColor);
-            // the free bodies are "superhero" proportions: slim them a little and set the height
-            float s = h > 0.1f ? height / h : 1f;
-            go.transform.localScale = new Vector3(s * 0.9f, s, s * 0.9f);
+
+            // ---------------- arms: sleeve, upper arm, forearm, mitten hand with thumb
+            foreach (int side in new[] { -1, 1 })
+            {
+                var arm = side < 0 ? r.armL : r.armR;
+                var elbow = side < 0 ? r.elbowL : r.elbowR;
+                Part(arm, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.85f, 0.85f), mTop, new Vector3(0, -0.04f, 0), new Vector3(0.16f, 0.17f, 0.16f));
+                Part(arm, PrimitiveMesh(PrimitiveType.Capsule), scrubs ? mSkin : mTop, new Vector3(0, -0.12f, 0), new Vector3(0.105f, 0.1f, 0.105f));
+                Part(elbow, Round(), mSkin, Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f));
+                Part(elbow, PrimitiveMesh(PrimitiveType.Capsule), mSkin, new Vector3(0, -0.085f, 0), new Vector3(0.095f, 0.095f, 0.095f));
+                var hand = Pivot(elbow, "Hand", new Vector3(0, -0.2f, 0));
+                Part(hand, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.7f, 0.75f), mSkin, new Vector3(0, -0.015f, 0.005f), new Vector3(0.1f, 0.12f, 0.075f));
+                Part(hand, Round(), mSkin, new Vector3(-side * 0.012f, 0.012f, 0.035f), new Vector3(0.035f, 0.05f, 0.035f), new Vector3(-20f, 0, 0));
+                if (!scrubs && side > 0)   // hospital wristband
+                    Part(elbow, PrimitiveMesh(PrimitiveType.Cylinder), mWhite, new Vector3(0, -0.165f, 0), new Vector3(0.1f, 0.012f, 0.1f));
+                if (scrubs && side < 0)    // watch
+                    Part(elbow, PrimitiveMesh(PrimitiveType.Cylinder), mTube, new Vector3(0, -0.16f, 0), new Vector3(0.102f, 0.014f, 0.102f));
+                if (side < 0) r.handL = hand; else r.handR = hand;
+            }
+
+            // ---------------- legs: thigh, shin, rounded shoe
+            foreach (int side in new[] { -1, 1 })
+            {
+                var leg = side < 0 ? r.legL : r.legR;
+                var knee = side < 0 ? r.kneeL : r.kneeR;
+                var foot = side < 0 ? r.footL : r.footR;
+                Part(leg, PrimitiveMesh(PrimitiveType.Capsule), scrubs ? mBottom : mTop, new Vector3(0, -0.13f, 0), new Vector3(0.175f, 0.155f, 0.175f));
+                Part(knee, Round(), scrubs ? mBottom : mSkin, Vector3.zero, scrubs ? new Vector3(0.158f, 0.158f, 0.158f) : new Vector3(0.12f, 0.12f, 0.12f));
+                Part(knee, PrimitiveMesh(PrimitiveType.Capsule), scrubs ? mBottom : mSkin, new Vector3(0, -0.12f, 0), new Vector3(scrubs ? 0.155f : 0.115f, 0.14f, scrubs ? 0.155f : 0.115f));
+                if (!scrubs)
+                    Part(knee, PrimitiveMesh(PrimitiveType.Capsule), mShoe, new Vector3(0, -0.21f, 0), new Vector3(0.12f, 0.06f, 0.12f));
+                Part(foot, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.55f, 0.7f), mShoe, new Vector3(0, -0.03f, 0.05f), new Vector3(0.15f, 0.09f, 0.25f));
+                if (scrubs)
+                    Part(foot, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.55f, 0.7f), mSole, new Vector3(0, -0.058f, 0.05f), new Vector3(0.155f, 0.025f, 0.255f));
+            }
+
+            // ---------------- head and face
+            var h = r.head;
+            Part(h, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.82f, 0.8f), mSkin, new Vector3(0, 0.22f, 0), new Vector3(0.48f, 0.47f, 0.44f));
+            Part(h, PrimitiveMesh(PrimitiveType.Cylinder), mSkin, new Vector3(0, -0.005f, -0.02f), new Vector3(0.12f, 0.04f, 0.12f));   // neck
+            Part(h, Round(), mSkin, new Vector3(-0.24f, 0.2f, -0.01f), new Vector3(0.06f, 0.11f, 0.08f));   // ears
+            Part(h, Round(), mSkin, new Vector3(0.24f, 0.2f, -0.01f), new Vector3(0.06f, 0.11f, 0.08f));
+            foreach (int side in new[] { -1, 1 })
+            {
+                // eye: white, big pupil, sparkle; the whole eye squashes to blink
+                var eye = Pivot(h, side < 0 ? "EyeL" : "EyeR", new Vector3(side * 0.095f, 0.235f, 0.212f));
+                Part(eye, Round(), mWhite, Vector3.zero, new Vector3(0.095f, 0.11f, 0.05f));
+                var pupil = Pivot(eye, "Pupil", new Vector3(0, -0.005f, 0.02f));
+                Part(pupil, Round(), mPupil, Vector3.zero, new Vector3(0.06f, 0.075f, 0.025f));
+                Part(pupil, Round(), mWhite, new Vector3(0.012f, 0.018f, 0.012f), new Vector3(0.02f, 0.022f, 0.01f));
+                var brow = Pivot(h, side < 0 ? "BrowL" : "BrowR", new Vector3(side * 0.105f, 0.318f, 0.212f));
+                Part(brow, PrimitiveMesh(PrimitiveType.Capsule), mBrow, Vector3.zero, new Vector3(0.02f, 0.032f, 0.018f), new Vector3(0, 0, 90));
+                if (side < 0) { r.eyeL = eye; r.pupilL = pupil; r.browL = brow; } else { r.eyeR = eye; r.pupilR = pupil; r.browR = brow; }
+                Part(h, Round(), mBlush, new Vector3(side * 0.15f, 0.16f, 0.192f), new Vector3(0.075f, 0.04f, 0.02f), new Vector3(0, side * 28f, 0));
+            }
+            Part(h, Round(), mSkinShade, new Vector3(0, 0.185f, 0.225f), new Vector3(0.055f, 0.05f, 0.05f));   // nose
+            r.mouth = Pivot(h, "Mouth", new Vector3(0, 0.112f, 0.208f));
+            Part(r.mouth, MeshGen.Arc(0.045f, 0.011f, 120f, 14, 6), mMouth, Vector3.zero, Vector3.one);
+            r.mouthOpen = Part(r.mouth, Round(), mMouth, new Vector3(0, 0.012f, 0), new Vector3(0.065f, 0.045f, 0.02f)).transform;
+            r.mouthOpen.gameObject.SetActive(false);
+
+            BuildHair(h, hair, mHair, rnd);
+
+            // ---------------- finish
+            float k = height / RefHeight;
+            r.scale = k;
+            root.transform.localScale = Vector3.one * k;
+            foreach (var tr in root.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = root.layer;
+            var anim = root.AddComponent<CharacterAnimator>();
+            anim.Init(r, (float)rnd.NextDouble() * 100f);
+            return root;
+        }
+
+        static void BuildHair(Transform h, string hair, Material m, System.Random rnd)
+        {
+            hair = hair ?? "";
+            bool buzzed = hair.Contains("Buzzed");
+            bool bun = hair.Contains("Buns");
+            bool longHair = hair.Contains("Long");
+            bool parted = hair.Contains("Parted");
+
+            // the cap: an open shell over the top and back of the head, tilted so the forehead shows
+            float puff = buzzed ? 1.06f : 1.09f;
+            Part(h, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.8f, 0.8f, 1f, 1f, 0.45f), m,
+                 new Vector3(0, buzzed ? 0.232f : 0.238f, buzzed ? -0.006f : -0.016f),
+                 new Vector3(0.48f * puff, 0.47f * puff, 0.44f * puff), new Vector3(buzzed ? -36f : -40f, 0, 0)).name = "HairCap";
+            if (buzzed) return;
+
+            // a soft fringe of locks across the forehead
+            int locks = parted ? 4 : 3;
+            for (int i = 0; i < locks; i++)
+            {
+                float u = i / (float)(locks - 1);
+                float x = Mathf.Lerp(-0.15f, 0.12f, u) + (parted ? 0.02f : 0f);
+                float y = 0.4f - Mathf.Abs(x) * 0.25f + (float)rnd.NextDouble() * 0.01f;
+                Part(h, Round(), m, new Vector3(x, y, 0.16f), new Vector3(0.15f, 0.085f, 0.1f),
+                     new Vector3(-20f, 0, parted ? -18f - u * 10f : (u - 0.5f) * 30f));
+            }
+            // temples
+            Part(h, Round(), m, new Vector3(-0.218f, 0.29f, 0.03f), new Vector3(0.07f, 0.16f, 0.17f));
+            Part(h, Round(), m, new Vector3(0.218f, 0.29f, 0.03f), new Vector3(0.07f, 0.16f, 0.17f));
+
+            if (bun)
+            {
+                Part(h, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.85f, 0.85f), m, new Vector3(0, 0.46f, -0.13f), new Vector3(0.2f, 0.18f, 0.18f));
+                Part(h, PrimitiveMesh(PrimitiveType.Cylinder), Mats.Get(Palette.Accent, 0.4f), new Vector3(0, 0.41f, -0.11f), new Vector3(0.13f, 0.012f, 0.13f), new Vector3(-50f, 0, 0));
+            }
+            if (longHair)
+            {
+                Part(h, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.7f, 0.7f, 0.92f, 1f), m, new Vector3(0, 0.12f, -0.13f), new Vector3(0.46f, 0.36f, 0.2f));
+                Part(h, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.75f, 0.75f), m, new Vector3(-0.205f, 0.1f, -0.02f), new Vector3(0.09f, 0.26f, 0.16f));
+                Part(h, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.75f, 0.75f), m, new Vector3(0.205f, 0.1f, -0.02f), new Vector3(0.09f, 0.26f, 0.16f));
+            }
+            if (parted)
+                Part(h, Round(), m, new Vector3(0.06f, 0.455f, 0.05f), new Vector3(0.24f, 0.08f, 0.24f), new Vector3(-10f, 0, -8f));
+        }
+
+        // ------------------------------------------------------------------ helpers
+
+        static Mesh Round() => MeshGen.Blob(0.5f, 0.5f, 0.5f, 1f, 1f);
+
+        static Transform Pivot(Transform parent, string name, Vector3 pos)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            return go.transform;
+        }
+
+        static GameObject Part(Transform parent, Mesh mesh, Material m, Vector3 pos, Vector3 scale, Vector3 euler = default)
+        {
+            var go = new GameObject(mesh.name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localEulerAngles = euler;
+            go.transform.localScale = scale;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = m;
             return go;
         }
 
-        static void AddHair(GameObject body, Dictionary<string, Transform> bones, string hair, Color color)
+        static readonly Dictionary<PrimitiveType, Mesh> prims = new Dictionary<PrimitiveType, Mesh>();
+        static Mesh PrimitiveMesh(PrimitiveType type)
         {
-            var prefab = Resources.Load<GameObject>("Characters/" + hair);
-            if (!prefab) return;
-            var h = Object.Instantiate(prefab, body.transform, false);
-            h.name = hair;
-            foreach (var smr in h.GetComponentsInChildren<SkinnedMeshRenderer>())
-            {
-                var nb = new Transform[smr.bones.Length];
-                for (int i = 0; i < nb.Length; i++)
-                    nb[i] = smr.bones[i] != null && bones.TryGetValue(smr.bones[i].name, out var b) ? b : smr.bones[i];
-                smr.bones = nb;
-                if (smr.rootBone && bones.TryGetValue(smr.rootBone.name, out var rb)) smr.rootBone = rb;
-                smr.updateWhenOffscreen = true;
-                smr.sharedMaterial = HairMat(color);
-            }
-            foreach (var mr in h.GetComponentsInChildren<MeshRenderer>()) mr.sharedMaterial = HairMat(color);
-            // hide the hair file's own skeleton
-            foreach (var a in h.GetComponentsInChildren<Animator>()) Object.Destroy(a);
-        }
-
-        static Material TexMat(string tex, Color tint, float smooth)
-        {
-            string key = tex + tint;
-            if (matCache.TryGetValue(key, out var m)) return m;
-            m = new Material(Mats.Lit);
-            m.SetTexture("_BaseMap", Resources.Load<Texture2D>(tex));
-            m.SetColor("_BaseColor", tint);
-            m.SetFloat("_Smoothness", smooth);
-            matCache[key] = m;
+            if (prims.TryGetValue(type, out var m) && m) return m;
+            var go = GameObject.CreatePrimitive(type);
+            m = go.GetComponent<MeshFilter>().sharedMesh;
+            Object.Destroy(go);
+            prims[type] = m;
             return m;
         }
 
-        static Material HairMat(Color c)
+        public class Rig
         {
-            string key = "hair" + c;
-            if (matCache.TryGetValue(key, out var m)) return m;
-            m = new Material(Mats.Lit);
-            m.SetTexture("_BaseMap", Resources.Load<Texture2D>("Characters/T_Hair_1_BaseColor"));
-            m.SetColor("_BaseColor", c * 1.6f);
-            m.SetFloat("_Smoothness", 0.35f);
-            m.SetFloat("_AlphaClip", 1f);
-            m.SetFloat("_Cutoff", 0.4f);
-            m.EnableKeyword("_ALPHATEST_ON");
-            m.SetFloat("_Cull", 0f);
-            matCache[key] = m;
-            return m;
-        }
-
-        // ------------------------------------------------------------------ clothing painted into the skin texture
-
-        static Material BodyMat(SkinnedMeshRenderer smr, bool isFemale, bool dark, Outfit outfit, Color cloth)
-        {
-            string key = $"{isFemale}{dark}{outfit}{cloth}";
-            if (matCache.TryGetValue(key, out var cached)) return cached;
-            string g = isFemale ? "Female" : "Male";
-            string baseName = isFemale ? $"T_Superhero_Female_{(dark ? "Dark" : "Light")}_BaseColor" : (dark ? "T_Superhero_Male_Dark" : "T_Superhero_Male_Ligh");
-            var src = Resources.Load<Texture2D>("Characters/" + baseName);
-            var normal = Resources.Load<Texture2D>($"Characters/T_Superhero_{g}_Normal");
-            Texture2D tex = src;
-            try { tex = Paint(smr, src, outfit, cloth); }
-            catch (System.Exception e) { Debug.LogWarning("[NurseShift] Could not paint clothing: " + e.Message); }
-            var m = new Material(Mats.Lit);
-            m.SetTexture("_BaseMap", tex);
-            m.SetColor("_BaseColor", Color.white);
-            m.SetFloat("_Smoothness", 0.22f);
-            if (normal)
-            {
-                m.SetTexture("_BumpMap", normal);
-                m.SetFloat("_BumpScale", 0.6f);
-                m.EnableKeyword("_NORMALMAP");
-            }
-            matCache[key] = m;
-            return m;
-        }
-
-        enum Part { Skin, Top, Bottom, Shoe }
-
-        static Part PartOf(string bone, Outfit o)
-        {
-            bone = bone.ToLower();
-            bool top = bone.StartsWith("spine") || bone.StartsWith("clavicle") || bone.StartsWith("upperarm");
-            bool pelvis = bone.StartsWith("pelvis") || bone == "root";
-            bool thigh = bone.StartsWith("thigh");
-            bool calf = bone.StartsWith("calf");
-            bool foot = bone.StartsWith("foot") || bone.StartsWith("ball");
-            if (o == Outfit.Scrubs)
-            {
-                if (top) return Part.Top;
-                if (pelvis || thigh || calf) return Part.Bottom;
-                if (foot) return Part.Shoe;
-                return Part.Skin;
-            }
-            if (top || pelvis || thigh) return Part.Top;
-            if (foot) return Part.Shoe;
-            return Part.Skin;
-        }
-
-        static Texture2D Paint(SkinnedMeshRenderer smr, Texture2D src, Outfit o, Color cloth)
-        {
-            var mesh = smr.sharedMesh;
-            var px = src.GetPixels32();
-            int W = src.width, H = src.height;
-            var uv = mesh.uv;
-            var bw = mesh.boneWeights;
-            var tris = mesh.triangles;
-            var names = new string[smr.bones.Length];
-            for (int i = 0; i < names.Length; i++) names[i] = smr.bones[i] ? smr.bones[i].name : "";
-            var vpart = new Part[uv.Length];
-            for (int i = 0; i < uv.Length; i++)
-            {
-                int b = bw.Length > i ? bw[i].boneIndex0 : 0;
-                vpart[i] = PartOf(b < names.Length ? names[b] : "", o);
-            }
-            Color top = cloth, bottom = o == Outfit.Scrubs ? Color.Lerp(cloth, Color.black, 0.18f) : cloth;
-            Color shoe = o == Outfit.Scrubs ? new Color(0.92f, 0.93f, 0.95f) : new Color(0.55f, 0.6f, 0.68f);
-            var rng = new System.Random(7);
-            for (int t = 0; t < tris.Length; t += 3)
-            {
-                int a = tris[t], b = tris[t + 1], c = tris[t + 2];
-                Part p = vpart[a] == vpart[b] || vpart[a] == vpart[c] ? vpart[a] : vpart[b];
-                if (p == Part.Skin) continue;
-                Color col = p == Part.Top ? top : p == Part.Bottom ? bottom : shoe;
-                Vector2 A = new Vector2(uv[a].x * W, uv[a].y * H), B = new Vector2(uv[b].x * W, uv[b].y * H), C = new Vector2(uv[c].x * W, uv[c].y * H);
-                int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(A.x, Mathf.Min(B.x, C.x))) - 2), x1 = Mathf.Min(W - 1, Mathf.CeilToInt(Mathf.Max(A.x, Mathf.Max(B.x, C.x))) + 2);
-                int y0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(A.y, Mathf.Min(B.y, C.y))) - 2), y1 = Mathf.Min(H - 1, Mathf.CeilToInt(Mathf.Max(A.y, Mathf.Max(B.y, C.y))) + 2);
-                float area = (B.x - A.x) * (C.y - A.y) - (C.x - A.x) * (B.y - A.y);
-                if (Mathf.Abs(area) < 1e-6f) continue;
-                float pad = 2.5f / Mathf.Sqrt(Mathf.Abs(area));
-                for (int y = y0; y <= y1; y++)
-                for (int x = x0; x <= x1; x++)
-                {
-                    float px_ = x + 0.5f, py_ = y + 0.5f;
-                    float w0 = ((B.x - px_) * (C.y - py_) - (C.x - px_) * (B.y - py_)) / area;
-                    float w1 = ((C.x - px_) * (A.y - py_) - (A.x - px_) * (C.y - py_)) / area;
-                    float w2 = 1f - w0 - w1;
-                    if (w0 < -pad || w1 < -pad || w2 < -pad) continue;
-                    int idx = y * W + x;
-                    var orig = (Color)px[idx];
-                    float lum = orig.r * 0.3f + orig.g * 0.59f + orig.b * 0.11f;
-                    float shade = Mathf.Clamp(0.82f + lum * 0.35f, 0.85f, 1.08f) * (0.97f + ((x * 7 + y * 13) % 5) * 0.012f);
-                    px[idx] = (Color32)(col * shade);
-                }
-            }
-            var tex = new Texture2D(W, H, TextureFormat.RGBA32, true);
-            tex.SetPixels32(px);
-            tex.Apply(true);
-            return tex;
+            public bool female;
+            public float scale = 1f;
+            public Transform hips, spine, chest, neck, head, armL, armR, elbowL, elbowR, handL, handR, legL, legR, kneeL, kneeR, footL, footR;
+            public Transform eyeL, eyeR, pupilL, pupilR, browL, browR, mouth, mouthOpen;
         }
     }
 
-    /// <summary>Plays and cross-fades Quaternius animation clips with the Playables API (no controller asset needed).</summary>
+    /// <summary>Generated meshes: rounded "blobs" (superellipsoids with optional taper and an open bottom) and tube arcs.</summary>
+    public static class MeshGen
+    {
+        static readonly Dictionary<string, Mesh> cache = new Dictionary<string, Mesh>();
+        public static void Clear() => cache.Clear();
+
+        static float SPow(float v, float e) => Mathf.Sign(v) * Mathf.Pow(Mathf.Abs(v), e);
+
+        /// <summary>
+        /// Superellipsoid with radii (a,b,c); e1 shapes the vertical profile, e2 the horizontal one (1 = round, smaller = boxier).
+        /// taperBottom/taperTop scale the width at the bottom and top; openBelow (0..1 of the height) leaves the bottom open.
+        /// </summary>
+        public static Mesh Blob(float a, float b, float c, float e1, float e2, float taperBottom = 1f, float taperTop = 1f, float openBelow = 0f)
+        {
+            string key = $"blob{a}_{b}_{c}_{e1}_{e2}_{taperBottom}_{taperTop}_{openBelow}";
+            if (cache.TryGetValue(key, out var mesh) && mesh) return mesh;
+            int nu = 28, nv = 18;
+            var verts = new List<Vector3>();
+            var norms = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            float vMin = -Mathf.PI / 2f;
+            if (openBelow > 0f) vMin = Mathf.Asin(Mathf.Clamp(openBelow * 2f - 1f, -1f, 1f));
+            for (int j = 0; j <= nv; j++)
+            {
+                float v = Mathf.Lerp(vMin, Mathf.PI / 2f, j / (float)nv);
+                float cv = Mathf.Cos(v), sv = Mathf.Sin(v);
+                for (int i = 0; i <= nu; i++)
+                {
+                    float u = -Mathf.PI + 2f * Mathf.PI * i / nu;
+                    float cu = Mathf.Cos(u), su = Mathf.Sin(u);
+                    float y = b * SPow(sv, e1);
+                    float taper = Mathf.Lerp(taperBottom, taperTop, (y / b + 1f) * 0.5f);
+                    float x = a * taper * SPow(cv, e1) * SPow(su, e2);
+                    float z = c * taper * SPow(cv, e1) * SPow(cu, e2);
+                    var n = new Vector3(SPow(cv, 2f - e1) * SPow(su, 2f - e2) / (a * taper), SPow(sv, 2f - e1) / b, SPow(cv, 2f - e1) * SPow(cu, 2f - e2) / (c * taper));
+                    if (n.sqrMagnitude < 1e-8f) n = new Vector3(0, Mathf.Sign(sv), 0);
+                    verts.Add(new Vector3(x, y, z));
+                    norms.Add(n.normalized);
+                    uvs.Add(new Vector2(i / (float)nu, j / (float)nv));
+                }
+            }
+            for (int j = 0; j < nv; j++)
+                for (int i = 0; i < nu; i++)
+                {
+                    int a0 = j * (nu + 1) + i, a1 = a0 + 1, b0 = a0 + nu + 1, b1 = b0 + 1;
+                    tris.Add(a0); tris.Add(a1); tris.Add(b0);
+                    tris.Add(a1); tris.Add(b1); tris.Add(b0);
+                }
+            for (int j = 0; j <= nv; j++)   // weld the seam normals so there is no crease
+            {
+                int s0 = j * (nu + 1), s1 = s0 + nu;
+                var avg = (norms[s0] + norms[s1]).normalized;
+                norms[s0] = avg; norms[s1] = avg;
+            }
+            mesh = new Mesh { name = "Blob" };
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            cache[key] = mesh;
+            return mesh;
+        }
+
+        /// <summary>A tube bent into a U-shaped arc in the XY plane: radius R, tube radius r, opening angle in degrees, lowest point at the origin.</summary>
+        public static Mesh Arc(float R, float r, float degrees, int segs, int sides)
+        {
+            string key = $"arc{R}_{r}_{degrees}_{segs}_{sides}";
+            if (cache.TryGetValue(key, out var mesh) && mesh) return mesh;
+            var verts = new List<Vector3>();
+            var norms = new List<Vector3>();
+            var tris = new List<int>();
+            float half = degrees * Mathf.Deg2Rad * 0.5f;
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = -Mathf.PI / 2f - half + 2f * half * i / segs;
+                var center = new Vector3(Mathf.Cos(a) * R, Mathf.Sin(a) * R + R, 0);
+                var radial = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0);
+                for (int s = 0; s <= sides; s++)
+                {
+                    float b = 2f * Mathf.PI * s / sides;
+                    var n = radial * Mathf.Cos(b) + Vector3.forward * Mathf.Sin(b);
+                    verts.Add(center + n * r);
+                    norms.Add(n);
+                }
+            }
+            for (int i = 0; i < segs; i++)
+                for (int s = 0; s < sides; s++)
+                {
+                    int a0 = i * (sides + 1) + s, a1 = a0 + 1, b0 = a0 + sides + 1, b1 = b0 + 1;
+                    tris.Add(a0); tris.Add(b0); tris.Add(a1);
+                    tris.Add(a1); tris.Add(b0); tris.Add(b1);
+                }
+            foreach (int ring in new[] { 0, segs })   // rounded end caps
+            {
+                int c = verts.Count;
+                var p = Vector3.zero;
+                for (int s = 0; s < sides; s++) p += verts[ring * (sides + 1) + s];
+                p /= sides;
+                float a = -Mathf.PI / 2f - half + 2f * half * ring / segs;
+                var tangent = new Vector3(-Mathf.Sin(a), Mathf.Cos(a), 0) * (ring == 0 ? -1f : 1f);
+                verts.Add(p + tangent * r * 0.6f); norms.Add(tangent);
+                for (int s = 0; s < sides; s++)
+                {
+                    int v0 = ring * (sides + 1) + s, v1 = v0 + 1;
+                    if (ring == 0) { tris.Add(c); tris.Add(v0); tris.Add(v1); }
+                    else { tris.Add(c); tris.Add(v1); tris.Add(v0); }
+                }
+            }
+            mesh = new Mesh { name = "Arc" };
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            cache[key] = mesh;
+            return mesh;
+        }
+    }
+
+    /// <summary>
+    /// Procedural animation for the arcade people. Play takes the classic clip names
+    /// (Idle_Loop, Walk_Loop, Jog_Fwd_Loop, Idle_Talking_Loop, Sitting_Idle_Loop, Sitting_Talking_Loop).
+    /// </summary>
     public class CharacterAnimator : MonoBehaviour
     {
-        PlayableGraph graph;
-        AnimationMixerPlayable mixer;
-        readonly AnimationClipPlayable[] slots = new AnimationClipPlayable[2];
-        int active;
-        float blend = 1f, fade = 0.25f;
-        string current;
         public float speed = 1f;
         public Transform chest;
+        /// <summary>0 = content, 1 = distressed (brows, mouth, fidgeting).</summary>
+        public float mood;
+        public bool sleeping;
+        public bool restless;
+        /// <summary>Optional point to look at (world space), e.g. the player walking past.</summary>
+        public Vector3? lookAt;
 
-        public static CharacterAnimator Attach(GameObject character)
+        CharacterFactory.Rig r;
+        string state = "Idle_Loop";
+        float phase, seed, blinkTimer = 2f, blink, lookYaw, lookPitch, moodSm, sleepSm;
+        readonly Dictionary<Transform, Quaternion> target = new Dictionary<Transform, Quaternion>();
+        float hipY, fade = 0.25f, glanceTimer, glanceYaw;
+
+        public static CharacterAnimator Attach(GameObject character) => character ? character.GetComponent<CharacterAnimator>() : null;
+
+        public void Init(CharacterFactory.Rig rig, float s)
         {
-            var anim = character.GetComponent<Animator>();
-            if (!anim) return null;
-            var ca = character.AddComponent<CharacterAnimator>();
-            ca.graph = PlayableGraph.Create("NurseShift character");
-            ca.graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
-            var output = AnimationPlayableOutput.Create(ca.graph, "Animation", anim);
-            ca.mixer = AnimationMixerPlayable.Create(ca.graph, 2);
-            output.SetSourcePlayable(ca.mixer);
-            ca.graph.Play();
-            if (anim.isHuman) ca.chest = anim.GetBoneTransform(HumanBodyBones.Chest) ?? anim.GetBoneTransform(HumanBodyBones.Spine);
-            return ca;
+            r = rig;
+            seed = s;
+            chest = r.chest;
+            hipY = r.hips.localPosition.y;
+            blinkTimer = 1f + (s % 3f);
         }
 
         public void Play(string clip, float fadeTime = 0.25f, float startTime = 0f)
         {
-            if (clip == current) return;
-            var c = CharacterFactory.Clip(clip);
-            if (c == null) return;
-            current = clip;
-            int next = 1 - active;
-            if (slots[next].IsValid()) { mixer.DisconnectInput(next); slots[next].Destroy(); }
-            slots[next] = AnimationClipPlayable.Create(graph, c);
-            slots[next].SetTime(startTime);
-            mixer.ConnectInput(next, slots[next], 0);
-            active = next;
-            fade = Mathf.Max(0.01f, fadeTime);
-            blend = 0f;
+            if (clip == state) return;
+            state = clip;
+            fade = Mathf.Max(0.05f, fadeTime);
+            if (startTime > 0) phase = startTime;
         }
+
+        void Set(Transform t, float x, float y, float z) { if (t) target[t] = Quaternion.Euler(x, y, z); }
 
         void Update()
         {
-            if (!graph.IsValid()) return;
-            blend = Mathf.Min(1f, blend + Time.deltaTime / fade);
-            mixer.SetInputWeight(active, blend);
-            mixer.SetInputWeight(1 - active, 1f - blend);
-            if (slots[active].IsValid()) slots[active].SetSpeed(speed);
-        }
+            if (r == null) return;
+            float dt = Time.deltaTime;
+            phase += dt * speed;
+            float tt = Time.time * Mathf.Max(0.2f, speed) + seed;
+            moodSm = Mathf.MoveTowards(moodSm, Mathf.Clamp01(mood), dt * 0.5f);
+            sleepSm = Mathf.MoveTowards(sleepSm, sleeping ? 1f : 0f, dt * 0.8f);
 
-        void OnDestroy() { if (graph.IsValid()) graph.Destroy(); }
+            bool sitting = state.StartsWith("Sitting");
+            bool walking = state.StartsWith("Walk");
+            bool jogging = state.StartsWith("Jog");
+            bool talking = state.Contains("Talking");
+            float hipTarget = sitting ? CharacterFactory.SeatHipY : CharacterFactory.HipY;
+            float bob = 0f, squash = 0f;
+
+            // ----- base pose: arms relaxed, legs straight
+            float armOut = 7f + Mathf.Sin(tt * 0.9f) * 1.5f;
+            Set(r.armL, 0, 0, -armOut); Set(r.armR, 0, 0, armOut);
+            Set(r.elbowL, -8f, 0, 0); Set(r.elbowR, -8f, 0, 0);
+            Set(r.legL, 0, 0, -1.5f); Set(r.legR, 0, 0, 1.5f);
+            Set(r.kneeL, 0, 0, 0); Set(r.kneeR, 0, 0, 0);
+            Set(r.footL, 0, 0, 0); Set(r.footR, 0, 0, 0);
+            Set(r.spine, 0, 0, 0);
+            Set(r.hips, 0, 0, 0);
+            float headX = 0, headY = 0, headZ = 0;
+
+            if (walking || jogging)
+            {
+                float freq = jogging ? 2.6f : 1.75f;
+                float amp = jogging ? 42f : 27f;
+                float p = phase * freq * Mathf.PI * 2f;
+                float s = Mathf.Sin(p);
+                Set(r.legL, s * amp, 0, -1f);
+                Set(r.legR, -s * amp, 0, 1f);
+                Set(r.kneeL, Mathf.Max(0, -Mathf.Cos(p)) * (jogging ? 75f : 40f), 0, 0);
+                Set(r.kneeR, Mathf.Max(0, Mathf.Cos(p)) * (jogging ? 75f : 40f), 0, 0);
+                Set(r.footL, -s * 10f, 0, 0);
+                Set(r.footR, s * 10f, 0, 0);
+                Set(r.armL, -s * amp * 0.9f, 0, -9f);
+                Set(r.armR, s * amp * 0.9f, 0, 9f);
+                Set(r.elbowL, jogging ? -80f : -18f - Mathf.Max(0, -s) * 20f, 0, 0);
+                Set(r.elbowR, jogging ? -80f : -18f - Mathf.Max(0, s) * 20f, 0, 0);
+                Set(r.spine, jogging ? 9f : 3f, s * (jogging ? 9f : 6f), 0);
+                Set(r.hips, 0, -s * 5f, Mathf.Cos(p) * 2f);
+                bob = Mathf.Abs(Mathf.Cos(p)) * (jogging ? 0.06f : 0.035f);
+                squash = Mathf.Abs(Mathf.Cos(p)) * 0.04f;
+                headX = jogging ? -6f : -2f;
+            }
+            else if (sitting)
+            {
+                Set(r.legL, -86f, -5f, -3f); Set(r.legR, -86f, 5f, 3f);
+                Set(r.kneeL, 84f, 0, 0); Set(r.kneeR, 84f, 0, 0);
+                Set(r.footL, 4f, 0, 0); Set(r.footR, 4f, 0, 0);
+                Set(r.spine, 6f, 0, 0);
+                if (talking)
+                {
+                    float g = Mathf.Sin(tt * 2.1f);
+                    Set(r.armL, -35f + g * 10f, 10f, -12f); Set(r.armR, -45f - g * 14f, -10f, 14f);
+                    Set(r.elbowL, -55f, 0, 0); Set(r.elbowR, -60f + g * 12f, 0, 0);
+                    headY = Mathf.Sin(tt * 0.7f) * 18f;
+                    headX = Mathf.Sin(tt * 3.1f) * 4f;
+                }
+                else
+                {
+                    // typing: forearms on the desk, little finger taps
+                    float tap = Mathf.Sin(tt * 11f) * 3f;
+                    Set(r.armL, -38f + tap, 12f, -8f); Set(r.armR, -38f - tap, -12f, 8f);
+                    Set(r.elbowL, -62f, 0, 0); Set(r.elbowR, -62f, 0, 0);
+                    headX = 6f + Mathf.Sin(tt * 0.4f) * 2f;
+                    headY = Mathf.Sin(tt * 0.23f) * 8f;
+                }
+            }
+            else if (talking)
+            {
+                float g = Mathf.Sin(tt * 2.3f), g2 = Mathf.Sin(tt * 1.7f + 1f);
+                Set(r.armL, -20f - Mathf.Max(0, g2) * 30f, 15f, -12f);
+                Set(r.armR, -30f - Mathf.Max(0, g) * 40f, -15f, 14f);
+                Set(r.elbowL, -45f - g2 * 15f, 0, 0);
+                Set(r.elbowR, -55f - g * 20f, 0, 0);
+                Set(r.spine, 2f, g * 4f, 0);
+                headX = Mathf.Sin(tt * 3.3f) * 5f;
+                headY = Mathf.Sin(tt * 0.9f) * 10f;
+                headZ = Mathf.Sin(tt * 1.3f) * 4f;
+            }
+            else
+            {
+                // idle: weight shift and the odd look around
+                float w = Mathf.Sin(tt * 0.6f);
+                Set(r.hips, 0, 0, w * 2f);
+                Set(r.spine, 1.5f, 0, -w * 2.5f);
+                Set(r.legL, 0, 0, -1.5f - w * 1.5f); Set(r.legR, 0, 0, 1.5f - w * 1.5f);
+                glanceTimer -= dt;
+                if (glanceTimer <= 0f)
+                {
+                    glanceTimer = 2.5f + Mathf.PerlinNoise(tt, seed) * 4f;
+                    glanceYaw = (Mathf.PerlinNoise(seed, tt * 0.37f) - 0.5f) * 60f;
+                }
+                headY = glanceYaw;
+                headX = Mathf.Sin(tt * 0.5f) * 3f;
+            }
+
+            if (moodSm > 0.4f && !walking && !jogging)
+                headZ += Mathf.Sin(tt * 2.7f) * 5f * (moodSm - 0.4f) * 1.6f;
+            if (restless)
+            {
+                headY += Mathf.Sin(tt * 2.3f) * 30f;
+                headX += Mathf.Sin(tt * 3.1f) * 8f;
+                Set(r.armR, -25f + Mathf.Sin(tt * 3.7f) * 25f, 0, 10f);
+                Set(r.elbowR, -40f + Mathf.Sin(tt * 2.9f) * 30f, 0, 0);
+            }
+
+            // look at a point of interest (the player) when it is in front
+            if (lookAt.HasValue && sleepSm < 0.5f && !restless)
+            {
+                var local = r.spine.InverseTransformPoint(lookAt.Value) - new Vector3(0, 0.72f, 0);
+                float yaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+                float pitch = -Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg;
+                if (Mathf.Abs(yaw) < 115f) { headY = Mathf.Clamp(yaw, -70f, 70f); headX = Mathf.Clamp(pitch, -30f, 25f); }
+            }
+            if (sleepSm > 0.5f) { headY = 14f * Mathf.Sign(Mathf.Sin(seed * 7f) + 0.01f); headX = -3f; headZ = 0; }
+
+            lookYaw = Mathf.Lerp(lookYaw, headY, 1f - Mathf.Exp(-dt * 5f));
+            lookPitch = Mathf.Lerp(lookPitch, headX, 1f - Mathf.Exp(-dt * 5f));
+            Set(r.head, lookPitch * 0.6f, lookYaw * 0.65f, headZ);
+            Set(r.neck, lookPitch * 0.4f, lookYaw * 0.35f, 0);
+
+            // ----- apply with smoothing (also gives the fades between states)
+            float k = 1f - Mathf.Exp(-dt / Mathf.Max(0.02f, fade) * 3f);
+            foreach (var kv in target) kv.Key.localRotation = Quaternion.Slerp(kv.Key.localRotation, kv.Value, k);
+            target.Clear();
+            hipY = Mathf.Lerp(hipY, hipTarget, k);
+            r.hips.localPosition = new Vector3(0, hipY + bob, 0);
+
+            // breathing plus squash & stretch on the torso
+            float breathRate = Mathf.Lerp(0.25f, 0.55f, moodSm) * (sleepSm > 0.5f ? 0.8f : 1f);
+            float br = Mathf.Sin(Time.time * breathRate * Mathf.PI * 2f + seed) * Mathf.Lerp(0.018f, 0.035f, moodSm);
+            r.chest.localScale = new Vector3(1f + br - squash * 0.5f, 1f + squash, 1f + br * 1.4f - squash * 0.5f);
+
+            // ----- face
+            blinkTimer -= dt;
+            if (blinkTimer <= 0f) { blink = 1f; blinkTimer = 2f + Mathf.PerlinNoise(Time.time * 0.3f, seed) * 4f; }
+            blink = Mathf.MoveTowards(blink, 0f, dt * 7f);
+            float closed = Mathf.Max(Mathf.Sin(Mathf.Clamp01(blink) * Mathf.PI), sleepSm);
+            float eyeY = Mathf.Lerp(1f, 0.08f, closed);
+            r.eyeL.localScale = r.eyeR.localScale = new Vector3(1f, eyeY, 1f);
+            // pupils lead the head turn a little
+            float px = Mathf.Clamp((headY - lookYaw) * 0.0008f + lookYaw * 0.00015f, -0.015f, 0.015f);
+            r.pupilL.localPosition = r.pupilR.localPosition = new Vector3(px, -0.005f, 0.02f);
+            // brows: lifted when talking, knitted and tilted up in the middle when distressed
+            float lift = (talking ? 0.012f * Mathf.Max(0, Mathf.Sin(tt * 2.6f)) : 0f) - sleepSm * 0.008f;
+            float tilt = moodSm * 22f;
+            r.browL.localPosition = new Vector3(-0.105f + moodSm * 0.012f, 0.318f + lift + moodSm * 0.008f, 0.212f);
+            r.browR.localPosition = new Vector3(0.105f - moodSm * 0.012f, 0.318f + lift + moodSm * 0.008f, 0.212f);
+            r.browL.localRotation = Quaternion.Euler(0, 0, -tilt);
+            r.browR.localRotation = Quaternion.Euler(0, 0, tilt);
+            // mouth: smile when calm, flat then frown when distressed, chatter when talking
+            bool open = talking && Mathf.Sin(tt * 13f) + Mathf.Sin(tt * 7.3f) > 0.2f;
+            r.mouthOpen.gameObject.SetActive(open);
+            float curve = Mathf.Lerp(1f, -0.9f, moodSm) * (sleepSm > 0.5f ? 0.4f : 1f);
+            r.mouth.localScale = new Vector3(1f, Mathf.Max(0.15f, Mathf.Abs(curve)), 1f);
+            r.mouth.localRotation = Quaternion.Euler(0, 0, curve < 0 ? 180f : 0f);
+            r.mouth.localPosition = new Vector3(0, curve < 0 ? 0.09f : 0.112f, 0.208f);
+        }
     }
 }

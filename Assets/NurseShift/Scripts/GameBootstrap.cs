@@ -215,8 +215,49 @@ namespace NurseShift
         public bool UiOpen => !started || reportShown || modal.Open || menu.Open || pause.Open || board.boardOpen;
         bool Working => sim.Charge.task != null;
 
+        // F8: inspection camera that cycles through beds, colleagues and you (for screenshots); F7: next angle; F9: back to normal
+        int inspect = -1, inspectAngle;
+        bool InspectCam()
+        {
+            var kb = Keyboard.current;
+            if (kb == null) return inspect >= 0;
+            if (kb.f9Key.wasPressedThisFrame && inspect >= 0) { inspect = -1; player.controlsCamera = started && !reportShown; }
+            bool changed = false;
+            if (kb.f8Key.wasPressedThisFrame && started) { inspect++; changed = true; }
+            if (kb.f7Key.wasPressedThisFrame && inspect >= 0) { inspectAngle = (inspectAngle + 1) % 3; changed = true; }
+            if (inspect < 0) return false;
+            var targets = new List<Transform>();
+            foreach (var b in ward.beds) targets.Add(b.transform);
+            foreach (var n in ward.nurses.Values) targets.Add(n.transform);
+            targets.Add(player.transform);
+            inspect %= targets.Count;
+            player.controlsCamera = false;
+            var t = targets[inspect];
+            bool bed = inspect < ward.beds.Count;
+            Vector3 pos, look;
+            if (bed)
+            {
+                if (inspectAngle == 0) { pos = t.TransformPoint(1.15f, 1.7f, 0.05f); look = t.TransformPoint(0, 1.05f, 0.45f); }
+                else if (inspectAngle == 1) { pos = t.TransformPoint(0.5f, 2.0f, -1.6f); look = t.TransformPoint(0, 0.95f, 0.2f); }
+                else { pos = t.TransformPoint(0.22f, 1.68f, 0.05f); look = t.TransformPoint(0, 1.12f, 0.62f); }
+            }
+            else
+            {
+                if (inspectAngle == 0) { pos = t.TransformPoint(0.6f, 1.55f, 2.0f); look = t.TransformPoint(0, 1.0f, 0); }
+                else if (inspectAngle == 1) { pos = t.TransformPoint(1.9f, 1.25f, 0.4f); look = t.TransformPoint(0, 0.9f, 0); }
+                else { pos = t.TransformPoint(0.15f, 1.45f, 0.95f); look = t.TransformPoint(0, 1.38f, 0); }
+            }
+            if (changed || true)
+            {
+                cam.transform.position = pos;
+                cam.transform.rotation = Quaternion.LookRotation(look - pos);
+            }
+            return true;
+        }
+
         void Update()
         {
+            InspectCam();
             if (!started) { sim.paused = true; return; }
 
             // ---- time: 1 game minute per 3 s, frozen while you read, fast while you work or wait

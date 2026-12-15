@@ -151,7 +151,7 @@ namespace NurseShift
     {
         [System.NonSerialized] public Patient patient;
         ShiftSim sim;
-        Transform chest, head, patientRoot, orb, sheetOver;
+        Transform chest, head, patientRoot, orb, sheetOver, lying;
         Material screenMat, orbMat, ringMat;
         GameObject ring;
         Light lamp, orbLight;
@@ -198,15 +198,22 @@ namespace NurseShift
             // patient
             patientRoot = new GameObject("Patient").transform;
             patientRoot.SetParent(t, false);
-            NurseShift.Build.Ball(patientRoot, new Vector3(0, 0.86f, 0.72f), new Vector3(0.72f, 0.2f, 0.4f), Palette.Linen, 0.1f); // pillow
+            NurseShift.Build.Ball(patientRoot, CharacterFactory.Available ? new Vector3(0, 0.9f, 0.74f) : new Vector3(0, 0.86f, 0.72f), new Vector3(0.72f, 0.2f, 0.4f), Palette.Linen, 0.1f); // pillow
             head = NurseShift.Build.Ball(patientRoot, new Vector3(0, 1.05f, 0.7f), new Vector3(0.3f, 0.3f, 0.32f), p.skin, 0.2f).transform;
             var hairCol = p.age > 70 ? Palette.HairGrey : Palette.Hair;
             var hairBall = NurseShift.Build.Ball(patientRoot, new Vector3(0, 1.08f, 0.79f), new Vector3(0.32f, 0.28f, 0.28f), hairCol, 0.1f);
             bool model = CharacterFactory.Available;
             if (model)
             {
-                NurseShift.Build.Box(patientRoot, new Vector3(0, 0.86f, -0.45f), new Vector3(1.02f, 0.2f, 1.12f), p.blanket, default, 0.05f); // blanket
-                NurseShift.Build.Box(patientRoot, new Vector3(0, 0.95f, 0.1f), new Vector3(1.03f, 0.07f, 0.2f), Palette.Linen, default, 0.05f); // fold
+                // the patient lies in a slightly raised bed: everything lying is parented to a tilted frame at the feet
+                lying = new GameObject("Lying").transform;
+                lying.SetParent(patientRoot, false);
+                lying.localPosition = new Vector3(0, 0.8f, p.female ? -0.7f : -0.76f);
+                lying.localRotation = Quaternion.Euler(-6f, 0, 0);
+                float chestZ = 0.93f * (p.female ? 1.6f : 1.72f) / CharacterFactory.RefHeight;
+                NurseShift.Build.Box(lying, new Vector3(0, 0.14f, (chestZ - 0.3f) * 0.5f), new Vector3(1.0f, 0.46f, chestZ + 0.3f), p.blanket, default, 0.05f); // blanket
+                NurseShift.Build.Box(lying, new Vector3(0, 0.37f, chestZ), new Vector3(1.01f, 0.05f, 0.16f), Palette.Linen, default, 0.05f); // fold
+                NurseShift.Build.Ball(lying, new Vector3(0, 0.33f, chestZ * 0.45f), new Vector3(0.7f, 0.12f, chestZ * 0.9f), p.blanket, 0.05f); // soft body shape under the blanket
             }
             else
             {
@@ -217,20 +224,23 @@ namespace NurseShift
             if (model)
             {
                 string hair = p.female ? (p.age > 75 ? "Hair_Buns" : "Hair_Long") : (p.condition == Condition.Palliative ? "Hair_Buzzed" : "Hair_SimpleParted");
-                var ch = CharacterFactory.Create(patientRoot, p.female, p.skin, CharacterFactory.Outfit.Gown, new Color(0.62f, 0.74f, 0.86f), hair, hairCol, p.female ? 1.6f : 1.72f);
+                var ch = CharacterFactory.Create(lying, p.female, p.skin, CharacterFactory.Outfit.Gown, new Color(0.62f, 0.74f, 0.86f), hair, hairCol, p.female ? 1.6f : 1.72f);
                 if (ch)
                 {
                     ch.transform.localRotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);
-                    ch.transform.localPosition = new Vector3(0, 0.88f, p.female ? -0.86f : -0.95f);
+                    ch.transform.localPosition = new Vector3(0, 0.2f, 0);
                     patAnim = CharacterAnimator.Attach(ch);
-                    if (patAnim) { patAnim.Play("Idle_Loop", 0.01f, p.id * 0.7f); patAnim.speed = 0.35f; }
+                    if (patAnim) { patAnim.Play("Idle_Loop", 0.01f, p.id * 0.7f); patAnim.speed = 0.5f; }
                     head.gameObject.SetActive(false);
                     hairBall.SetActive(false);
                     chest.gameObject.SetActive(false);
                 }
             }
-            NurseShift.Build.Ball(patientRoot, new Vector3(0.14f, 0.9f, -0.75f), new Vector3(0.22f, 0.2f, 0.25f), p.blanket, 0.05f); // feet bumps
-            NurseShift.Build.Ball(patientRoot, new Vector3(-0.14f, 0.9f, -0.75f), new Vector3(0.22f, 0.2f, 0.25f), p.blanket, 0.05f);
+            if (!model)
+            {
+                NurseShift.Build.Ball(patientRoot, new Vector3(0.14f, 0.9f, -0.75f), new Vector3(0.22f, 0.2f, 0.25f), p.blanket, 0.05f); // feet bumps
+                NurseShift.Build.Ball(patientRoot, new Vector3(-0.14f, 0.9f, -0.75f), new Vector3(0.22f, 0.2f, 0.25f), p.blanket, 0.05f);
+            }
 
             sheetOver = NurseShift.Build.Box(t, new Vector3(0, 0.98f, 0.1f), new Vector3(1.0f, 0.28f, 1.95f), Palette.Linen, default, 0.05f).transform;
             sheetOver.gameObject.SetActive(false);
@@ -312,6 +322,18 @@ namespace NurseShift
                 head.localRotation = Quaternion.Euler(0, Mathf.Sin(time * 0.3f + patient.id) * 6f, 0);
                 if (patient.condition == Condition.HipDelirium && (patient.comfort < 40 || patient.callBell) && !patient.sitter && !patient.sedated)
                     head.localRotation = Quaternion.Euler(Mathf.Sin(time * 3f) * 8f, Mathf.Sin(time * 2.3f) * 30f, 0);
+            }
+
+            if (patAnim && !gone)
+            {
+                var tv2 = patient.TrueVitals(sim.minute);
+                bool delirious = patient.condition == Condition.HipDelirium && (patient.comfort < 40 || patient.callBell) && !patient.sitter && !patient.sedated;
+                patAnim.restless = delirious;
+                patAnim.mood = Mathf.Clamp01((patient.severity - 0.3f) / 0.45f + (patient.comfort < 40f ? 0.35f : 0f) + (patient.callBell ? 0.25f : 0f));
+                patAnim.sleeping = !delirious && !patient.callBell && (tv2.avpu == Avpu.Voice || (patient.severity < 0.55f && patient.comfort >= 45f && sim.minute > 60f && Mathf.PerlinNoise(patient.id * 3.1f, sim.minute * 0.01f) > 0.45f));
+                var pl = GameBootstrap.Instance ? GameBootstrap.Instance.Player : null;
+                Vector3 eye = pl ? pl.transform.position + Vector3.up * 1.45f : Vector3.zero;
+                patAnim.lookAt = pl && (eye - transform.position).sqrMagnitude < 12f ? eye : (Vector3?)null;
             }
 
             patientRoot.gameObject.SetActive(!patient.icu && !patient.dead);
@@ -415,7 +437,7 @@ namespace NurseShift
             taskOrb.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             taskOrb.gameObject.SetActive(false);
 
-            faceTarget = t.position + Vector3.back;
+            faceTarget = t.parent ? t.parent.TransformPoint(Slot() + Vector3.forward * 3f) : t.position + Vector3.forward;
             Door.Movers.Add(t);
             gameObject.SetActive(s.present);
         }
@@ -505,7 +527,13 @@ namespace NurseShift
             float t = Time.time + seed;
             if (anim)
             {
+                bool seated = !moving && staff.stationSlot < 3 && (transform.localPosition - Slot()).sqrMagnitude < 0.05f;
+                body.localPosition = seated ? new Vector3(0, 0, 0.12f) : Vector3.zero;
+                var pl = GameBootstrap.Instance ? GameBootstrap.Instance.Player : null;
+                Vector3 eye = pl ? pl.transform.position + Vector3.up * 1.45f : Vector3.zero;
+                anim.lookAt = pl && !moving && (eye - transform.position).sqrMagnitude < 6f ? eye : (Vector3?)null;
                 if (moving) { anim.Play("Walk_Loop"); anim.speed = speed / 1.35f; }
+                else if (seated) { anim.Play(working ? "Sitting_Talking_Loop" : "Sitting_Idle_Loop", 0.4f); anim.speed = 1f; }
                 else if (working) { anim.Play("Idle_Talking_Loop"); anim.speed = pace > 0 ? 1f : 0.2f; }
                 else { anim.Play("Idle_Loop"); anim.speed = 1f; }
             }

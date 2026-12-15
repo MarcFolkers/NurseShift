@@ -397,9 +397,12 @@ namespace NurseShift
                 Build.Box(st, new Vector3(x, 1.1f, -0.03f), new Vector3(0.06f, 0.16f, 0.06f), Palette.MetalDark);
                 Build.Box(st, new Vector3(x, 1.055f, -0.3f), new Vector3(0.44f, 0.02f, 0.15f), Palette.MetalDark);
                 // office chair
-                Build.Cyl(st, new Vector3(x, 0.5f, -0.95f), new Vector3(0.48f, 0.05f, 0.48f), Palette.Shadow);
-                Build.Box(st, new Vector3(x, 0.8f, -1.18f), new Vector3(0.42f, 0.5f, 0.06f), Palette.Shadow);
-                Build.Cyl(st, new Vector3(x, 0.25f, -0.95f), new Vector3(0.05f, 0.25f, 0.05f), Palette.MetalDark);
+                // high station stool with a foot ring (the counter is tall)
+                Build.Cyl(st, new Vector3(x, 0.6f, -0.92f), new Vector3(0.46f, 0.05f, 0.46f), Palette.Shadow);
+                Build.Box(st, new Vector3(x, 0.92f, -1.15f), new Vector3(0.4f, 0.42f, 0.06f), Palette.Shadow);
+                Build.Cyl(st, new Vector3(x, 0.3f, -0.92f), new Vector3(0.05f, 0.3f, 0.05f), Palette.MetalDark);
+                Build.Cyl(st, new Vector3(x, 0.33f, -0.85f), new Vector3(0.44f, 0.012f, 0.3f), Palette.MetalDark);
+                Build.Cyl(st, new Vector3(x, 0.02f, -0.92f), new Vector3(0.5f, 0.02f, 0.5f), Palette.MetalDark);
             }
             // phone, mugs, folders
             Build.Box(st, new Vector3(0.85f, 1.07f, -0.2f), new Vector3(0.22f, 0.06f, 0.18f), Palette.Shadow);
@@ -667,8 +670,8 @@ namespace NurseShift
             moon.shadowStrength = 0.85f;
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Color.Lerp(Palette.NightHorizon, new Color(0.45f, 0.5f, 0.6f), 0.5f) * 0.8f;
-            RenderSettings.ambientEquatorColor = Color.Lerp(Palette.NightHorizon, new Color(0.35f, 0.36f, 0.4f), 0.5f) * 0.8f;
+            RenderSettings.ambientSkyColor = Color.Lerp(Palette.NightHorizon, new Color(0.5f, 0.52f, 0.6f), 0.55f) * 0.95f;
+            RenderSettings.ambientEquatorColor = Color.Lerp(Palette.NightHorizon, new Color(0.42f, 0.4f, 0.42f), 0.55f) * 0.95f;
             RenderSettings.ambientGroundColor = Palette.Shadow;
             RenderSettings.skybox = null;
             RenderSettings.fog = false;
@@ -683,7 +686,7 @@ namespace NurseShift
             // corridor downlights with ceiling panels
             foreach (var x in new[] { -13f, -9f, -5f, 0f, 5f, 9f })
             {
-                Build.PointLight(root, new Vector3(x, 2.5f, 2.4f), Palette.Calm, 1.1f, 5.5f);
+                Build.PointLight(root, new Vector3(x, 2.5f, 2.4f), Color.Lerp(Palette.Calm, Palette.LampWarm, 0.45f), 1.45f, 5.5f);
                 Panel(new Vector3(x, 2.68f, 2.4f), 0.9f);
             }
             // station
