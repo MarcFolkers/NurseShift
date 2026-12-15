@@ -384,6 +384,8 @@ namespace NurseShift
             Txt(content, verdictSub, 22, Palette.Text, FontStyles.Italic);
             Space(content, 6);
             CampaignUI.ReportBlock(content, result);
+            var pbLine = Records.RecordShift(sim, result);
+            if (!string.IsNullOrEmpty(pbLine)) { Space(content, 4); Txt(content, pbLine, 18, Palette.Text, FontStyles.Normal).lineSpacing = 4; }
             Space(content, 4);
 
             var scoreRow = UIKit.Node("Scores", content);
@@ -413,6 +415,13 @@ namespace NurseShift
                 Txt(content, "TELEMETRY", 14, Palette.TextDim, FontStyles.Bold, 6);
                 foreach (var tl in tele) Txt(content, "-  " + tl, 18, Palette.A(Palette.Text, 0.9f), FontStyles.Normal);
             }
+
+            var meds = MedRound.ReportLines();
+            Space(content, 10);
+            Txt(content, "MEDICINES, HANDOVER AND BREAKS", 14, Palette.TextDim, FontStyles.Bold, 6);
+            foreach (var ml in meds) Txt(content, "-  " + ml, 18, Palette.A(Palette.Text, 0.9f), FontStyles.Normal);
+            if (HandoverGame.LastScore >= 0) Txt(content, $"-  Bedside handover: {HandoverGame.LastScore}/100", 18, Palette.A(Palette.Text, 0.9f), FontStyles.Normal);
+            Txt(content, "-  " + TeamBreaks.SummaryLine(sim), 18, Palette.A(Palette.Text, 0.9f), FontStyles.Normal);
 
             Space(content, 10);
             Txt(content, "YOUR NIGHT, DECISION BY DECISION", 14, Palette.TextDim, FontStyles.Bold, 6);

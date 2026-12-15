@@ -63,7 +63,7 @@ namespace NurseShift
                         new ActionMenu.Item { label = "Wait 5 minutes", hint = "Time runs fast until something needs you", act = () => g.StartWait(5) },
                         new ActionMenu.Item { label = "Wait 15 minutes", hint = "Time runs fast until something needs you", act = () => g.StartWait(15) },
                         new ActionMenu.Item { label = "Wait 30 minutes", hint = "Time runs fast until something needs you", act = () => g.StartWait(30) },
-                    }.Concat(WardJobs.ComputerItems(sim)).ToList(), Palette.Cyan), 1.9f);
+                    }.Concat(WardJobs.ComputerItems(sim)).Concat(TeamBreaks.ComputerItems(sim)).ToList(), Palette.Cyan), 1.9f);
 
             SimpleInteractable.Make(root, "Phone", new Vector3(0.85f, 1.1f, -0.2f),
                 () => "Phone  ·  <color=" + Hex(Palette.TextDim) + ">bleep Dr. Kemal</color>",
@@ -138,6 +138,7 @@ namespace NurseShift
                         string why = sim.CanAssign(sim.Charge, p, TaskKind.Treat);
                         items.Add(new ActionMenu.Item { label = $"Prepare and give: {p.name}", hint = why ?? p.planText, enabled = why == null, act = () => g.DoPersonally(pp, TaskKind.Treat) });
                     }
+                    var mr = MedRound.CupboardItem(sim); if (mr != null) items.Insert(0, mr);
                     g.ShowMenu("Medication room", "Drug cupboard", items.Count == 0 ? "Nothing has been prescribed tonight that still needs giving." : "Double-check the chart, the dose and the patient's wristband.", items, Palette.High);
                 }, 1.6f);
 

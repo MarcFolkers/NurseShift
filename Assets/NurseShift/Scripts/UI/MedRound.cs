@@ -1,0 +1,1009 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using TMPro;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace NurseShift
+{
+    /// <summary>
+    /// The medication round minigame. Twice a shift (02:00 and 06:00 on a night shift) medicines are due:
+    /// the player is prompted through the Pacer, or starts it from the drug cupboard. For 3-5 patients the
+    /// overlay shows the wristband, the drug chart line and a tray of 3 items. Give the right one, or stop
+    /// and flag the problem (allergy clash, tenfold dose, drug on hold, wrong patient's chart).
+    /// Time stands still while it is open; afterwards the charge nurse is busy for a few game minutes.
+    /// Keyboard: 1-9 pick, F flag, Enter/Space continue, Esc back / hand the rest to a colleague.
+    /// Runs before GameBootstrap so its keys are not also used to pause or to open the board.
+    /// </summary>
+    [DefaultExecutionOrder(-100)]
+    public class MedRound : MonoBehaviour
+    {
+        public static MedRound Instance { get; private set; }
+        public static bool IsOpen => Instance != null && Instance.root != null;
+
+        public const string PacerId = "medround";
+        /// <summary>Game minutes after shift start at which a round is due (02:00 and 06:00 on a night shift).</summary>
+        public static readonly float[] DueMinutes = { 180f, 420f };
+        const float Window = 50f;      // minutes after the due time before a colleague does it instead
+        const float EarlyStart = 45f;  // the round can be started from the cupboard this early
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { Instance = null; }
+
+        public enum Problem { None, Allergy, Dose, OnHold, WrongPatient }
+        enum Phase { Choose, Reason, Feedback, Summary }
+        enum Verdict { Right, Partial, Missed }
+
+        class Med
+        {
+            public string drug, dose, route;
+            public Med(string drug, string dose, string route) { this.drug = drug; this.dose = dose; this.route = route; }
+            public string Line => drug + " " + dose;
+            public bool Same(Med o) => o != null && o.drug == drug && o.dose == dose && o.route == route;
+        }
+
+        class Step
+        {
+            public Patient p;
+            public Problem problem;
+            public string wristName, wristDob, wristNo, allergy;
+            public string chartName, chartDob, chartNo, note;
+            public Med chart, sensible;
+            public List<Med> tray = new List<Med>();
+            public string why;
+            public bool resolved;
+            public Verdict verdict;
+            public string head;
+        }
+
+        // ------------------------------------------------------------------ state
+
+        ShiftSim sim;
+        GameBootstrap g;
+        Transform canvas;
+        RectTransform root, stage, bottom;
+        TextMeshProUGUI titleText;
+        RectTransform pips;
+        readonly List<Step> steps = new List<Step>();
+        readonly List<Button> trayButtons = new List<Button>();
+        readonly List<Action> keys = new List<Action>();
+        Action enter, esc;
+        int index, slot = -1, promptSlot = -1;
+        Phase phase;
+        float readyAt, pollTimer;
+        bool promptShown, promptHandled, ownsModal, enoxHoldShown;
+        PlayerController frozen;
+        readonly bool[] done = new bool[2];
+        readonly float[] snoozeUntil = new float[2];
+        readonly Dictionary<Patient, string> allergies = new Dictionary<Patient, string>();
+        readonly System.Random rng = new System.Random();
+
+        /// <summary>Totals for the morning report.</summary>
+        public int roundsDone, checkedCount, rightFirstTime, caught, missed;
+
+        static readonly string[] Months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+
+        public static MedRound Install(GameBootstrap g, ShiftSim sim, Transform canvas)
+        {
+            var m = canvas.gameObject.AddComponent<MedRound>();
+            m.g = g;
+            m.sim = sim;
+            m.canvas = canvas;
+            Instance = m;
+            return m;
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        void OnDisable()
+        {
+            if (frozen) { frozen.enabled = true; frozen = null; }
+        }
+
+        ActionMenu Menu => canvas ? canvas.GetComponent<ActionMenu>() : null;
+
+        static string Hex(Color c) => UIKit.Hex(c);
+
+        // ================================================================== scheduling
+
+        /// <summary>The round that can be done now (started early from the cupboard, or due), or -1.</summary>
+        int DueSlot()
+        {
+            if (sim == null) return -1;
+            for (int i = 0; i < DueMinutes.Length; i++)
+                if (!done[i] && sim.minute >= DueMinutes[i] - EarlyStart && sim.minute <= DueMinutes[i] + Window) return i;
+            return -1;
+        }
+
+        int ActiveCount() => sim.patients.Count(p => p.Active && !p.inArrest);
+
+        Staff Colleague()
+        {
+            return sim.staff.Where(s => s != sim.Charge && s.present && (s.role == Role.Nurse || s.role == Role.Agency))
+                .OrderByDescending(s => s.Available).FirstOrDefault();
+        }
+
+        void Update()
+        {
+            if (sim == null) return;
+            if (IsOpen)
+            {
+                sim.modalOpen = true;
+                HandleKeys();
+                return;
+            }
+            if (promptShown)
+            {
+                var menu = Menu;
+                if (menu == null || !menu.Open)
+                {
+                    promptShown = false;
+                    if (!promptHandled) Snooze();   // closed with Esc: ask again a little later
+                }
+                return;
+            }
+
+            pollTimer -= Time.unscaledDeltaTime;
+            if (pollTimer > 0f) return;
+            pollTimer = 0.5f;
+            if (g == null || !g.Started || sim.ended) return;
+
+            for (int i = 0; i < DueMinutes.Length; i++)
+                if (!done[i] && sim.minute > DueMinutes[i] + Window) Expire(i);
+
+            int s = DueSlot();
+            if (s < 0 || sim.minute < DueMinutes[s] || sim.minute < snoozeUntil[s]) return;
+            if (g.UiOpen || sim.Charge.Busy || ActiveCount() == 0) return;
+            // a scheduled duty, not a random event: it may come a little sooner after the last paced event
+            if (!Pacer.TryStart(sim, PacerId, -GameDifficulty.EventGap * 0.5f)) return;
+            Prompt(s);
+        }
+
+        void Prompt(int s)
+        {
+            var menu = Menu;
+            if (menu == null) { Pacer.Finish(PacerId); return; }
+            promptSlot = s;
+            string when = ShiftSim.Clock(DueMinutes[s]);
+            var nurse = Colleague();
+            int n = RoundSize(ActiveCount());
+            var items = new List<ActionMenu.Item>
+            {
+                new ActionMenu.Item
+                {
+                    label = "Do the round yourself",
+                    hint = $"{n} patients  ·  about {Mathf.RoundToInt(MinutesFor(n))} min  ·  wristband, chart, tray",
+                    act = () => { promptHandled = true; Open(s); }
+                }
+            };
+            if (nurse != null)
+                items.Add(new ActionMenu.Item
+                {
+                    label = $"Ask {nurse.name} to do it",
+                    hint = nurse.Available ? $"{nurse.name} is free  ·  15 min of their time" : $"{nurse.name} is busy ({nurse.task.label})",
+                    enabled = nurse.Available,
+                    act = () => { promptHandled = true; Delegate(s, nurse); }
+                });
+            items.Add(new ActionMenu.Item { label = "In 15 minutes", hint = "Or start it from the drug cupboard in the medication room", act = () => { promptHandled = true; Snooze(); } });
+
+            promptShown = true;
+            promptHandled = false;
+            sim.Say($"{when} medicines are due", Palette.Accent);   // also stops a wait at the station
+            menu.Show(canvas, $"Medication round  ·  {when}", "Medicines are due",
+                "The drug trolley is ready. Every dose is a check: right patient, right drug, right dose, right route, right time.",
+                items, Palette.High);
+        }
+
+        void Snooze()
+        {
+            int s = promptSlot >= 0 ? promptSlot : DueSlot();
+            if (s >= 0) snoozeUntil[s] = sim.minute + 15f;
+            Pacer.Finish(PacerId);
+        }
+
+        void Delegate(int s, Staff nurse)
+        {
+            done[s] = true;
+            sim.Occupy(nurse, 15f, "Medication round");
+            sim.Say($"{nurse.name} takes the {ShiftSim.Clock(DueMinutes[s])} medication round", Palette.Cyan);
+            sim.Log($"{sim.Now}  {nurse.name} did the {ShiftSim.Clock(DueMinutes[s])} medication round.", Palette.Calm);
+            Pacer.Finish(PacerId);
+        }
+
+        void Expire(int i)
+        {
+            done[i] = true;
+            string when = ShiftSim.Clock(DueMinutes[i]);
+            var nurse = Colleague();
+            if (nurse != null)
+            {
+                sim.Occupy(nurse, 15f, "Medication round");
+                sim.Log($"{sim.Now}  {nurse.name} did the {when} medication round for you.", Palette.Calm);
+                sim.Say($"{nurse.name} did the {when} medication round", Palette.TextDim);
+            }
+            else sim.Log($"{sim.Now}  The {when} medicines went out late.", Palette.Warn);
+            if (Pacer.Active == PacerId && !promptShown) Pacer.Finish(PacerId);
+        }
+
+        // ================================================================== drug cupboard
+
+        string CupboardBlock()
+        {
+            if (IsOpen) return "You are already doing the round";
+            if (sim.ended) return "The shift is over";
+            int s = DueSlot();
+            if (s < 0)
+            {
+                for (int i = 0; i < DueMinutes.Length; i++)
+                    if (!done[i] && sim.minute < DueMinutes[i]) return $"Next round due at {ShiftSim.Clock(DueMinutes[i])}";
+                return "This shift's medication rounds are done";
+            }
+            if (sim.Charge.Busy) return $"You are busy ({sim.Charge.task.label})";
+            if (ActiveCount() == 0) return "No patients need medicines";
+            return null;
+        }
+
+        /// <summary>Menu item for the drug cupboard (null before Install).</summary>
+        public static ActionMenu.Item CupboardItem(ShiftSim sim)
+        {
+            var m = Instance;
+            if (m == null || m.sim == null) return null;
+            string why = m.CupboardBlock();
+            int s = m.DueSlot();
+            return new ActionMenu.Item
+            {
+                label = s >= 0 ? $"Medication round ({ShiftSim.Clock(DueMinutes[s])} medicines)" : "Medication round",
+                hint = why ?? $"{RoundSize(m.ActiveCount())} patients  ·  check wristband, chart and tray",
+                enabled = why == null,
+                act = () => m.Begin()
+            };
+        }
+
+        /// <summary>Starts the round now (e.g. from the drug cupboard). False if it cannot start.</summary>
+        public bool Begin()
+        {
+            string why = CupboardBlock();
+            if (why != null) { sim.Say(why, Palette.TextDim); sim.Play("deny"); return false; }
+            Open(DueSlot());
+            return IsOpen;
+        }
+
+        static int RoundSize(int active) => active >= 7 ? 5 : Mathf.Min(4, active);
+        static float MinutesFor(int n) => Mathf.Max(4f, 2f + n * 2.5f);
+
+        // ================================================================== content
+
+        static int NameHash(string s)
+        {
+            int h = 17;
+            if (s != null) foreach (char c in s) h = (h * 31 + c) & 0x7fffffff;
+            return h;
+        }
+
+        static string Dob(Patient p, int shift)
+        {
+            int h = NameHash(p.name);
+            int day = 1 + (h + shift * 5) % 28;
+            int month = (h / 28 + shift * 4) % 12;
+            int year = DateTime.Now.Year - Mathf.Max(18, p.age) - (month > DateTime.Now.Month - 1 ? 1 : 0) - shift;
+            return $"{day:00} {Months[month]} {year}";
+        }
+
+        static string HospNo(Patient p, int salt)
+        {
+            int h = NameHash(p.name + salt);
+            return "NS " + (100000 + h % 900000);
+        }
+
+        static string SimilarName(Patient p)
+        {
+            string sur = string.IsNullOrEmpty(p.shortName) ? p.name : p.shortName;
+            char[] c = sur.ToCharArray();
+            for (int i = 1; i < c.Length; i++)
+            {
+                char lo = char.ToLowerInvariant(c[i]);
+                int v = "aeiou".IndexOf(lo);
+                if (v < 0) continue;
+                char swap = "eaeao"[v];
+                c[i] = char.IsUpper(c[i]) ? char.ToUpperInvariant(swap) : swap;
+                break;
+            }
+            string alt = new string(c);
+            if (alt == sur) alt = sur + "e";
+            return p.name.Contains(sur) ? p.name.Replace(sur, alt) : p.name + " " + alt;
+        }
+
+        static bool AllergyCapable(Condition c) => c == Condition.Sepsis || c == Condition.HipDelirium || c == Condition.ChestPain;
+
+        static string AllergenFor(Condition c)
+        {
+            switch (c)
+            {
+                case Condition.Sepsis: return "Penicillin";
+                case Condition.HipDelirium: return "Codeine";
+                case Condition.ChestPain: return "Aspirin";
+                default: return null;
+            }
+        }
+
+        /// <summary>The usual medicine at this time, two look-alike distractors and the tenfold dose.</summary>
+        static void MedsFor(Condition c, bool allergic, out Med normal, out Med[] distract, out string tenfold)
+        {
+            switch (c)
+            {
+                case Condition.Sepsis:
+                    if (allergic)
+                    {
+                        normal = new Med("Clarithromycin", "500 mg", "IV infusion");
+                        distract = new[] { new Med("Clarithromycin", "500 mg", "oral tablet"), new Med("Co-amoxiclav", "1.2 g", "IV injection") };
+                        tenfold = "5 g";
+                    }
+                    else
+                    {
+                        normal = new Med("Co-amoxiclav", "1.2 g", "IV injection");
+                        distract = new[] { new Med("Co-amoxiclav", "625 mg", "oral tablet"), new Med("Ceftriaxone", "2 g", "IV injection") };
+                        tenfold = "12 g";
+                    }
+                    return;
+                case Condition.GIBleed:
+                    normal = new Med("Omeprazole", "40 mg", "IV injection");
+                    distract = new[] { new Med("Omeprazole", "20 mg", "oral capsule"), new Med("Ondansetron", "4 mg", "IV injection") };
+                    tenfold = "400 mg";
+                    return;
+                case Condition.HipDelirium:
+                    normal = new Med("Paracetamol", "1 g", "oral tablets");
+                    distract = new[] { new Med("Paracetamol", "500 mg", "oral tablet"), new Med("Zopiclone", "7.5 mg", "oral tablet") };
+                    tenfold = "10 g";
+                    return;
+                case Condition.COPD:
+                    normal = new Med("Salbutamol", "5 mg", "nebuliser, air-driven");
+                    distract = new[] { new Med("Salbutamol", "5 mg", "nebuliser, oxygen 8 L/min"), new Med("Salbutamol", "100 micrograms", "inhaler") };
+                    tenfold = "50 mg";
+                    return;
+                case Condition.HeartFailure:
+                    normal = new Med("Furosemide", "40 mg", "IV injection");
+                    distract = new[] { new Med("Furosemide", "40 mg", "oral tablet"), new Med("Spironolactone", "25 mg", "oral tablet") };
+                    tenfold = "400 mg";
+                    return;
+                case Condition.Palliative:
+                    normal = new Med("Morphine", "2.5 mg", "subcutaneous");
+                    distract = new[] { new Med("Morphine", "10 mg", "subcutaneous"), new Med("Midazolam", "2.5 mg", "subcutaneous") };
+                    tenfold = "25 mg";
+                    return;
+                case Condition.ChestPain:
+                    if (allergic)
+                    {
+                        normal = new Med("Clopidogrel", "75 mg", "oral tablet");
+                        distract = new[] { new Med("Clopidogrel", "300 mg", "oral tablets"), new Med("Aspirin", "75 mg", "oral tablet") };
+                        tenfold = "750 mg";
+                    }
+                    else
+                    {
+                        normal = new Med("Aspirin", "75 mg", "oral tablet");
+                        distract = new[] { new Med("Aspirin", "300 mg", "dispersible tablet"), new Med("GTN spray", "400 micrograms", "under the tongue") };
+                        tenfold = "750 mg";
+                    }
+                    return;
+                default:
+                    normal = new Med("Paracetamol", "1 g", "oral tablets");
+                    distract = new[] { new Med("Paracetamol", "500 mg", "oral tablet"), new Med("Ibuprofen", "400 mg", "oral tablet") };
+                    tenfold = "10 g";
+                    return;
+            }
+        }
+
+        /// <summary>An allergy clash: the charted drug, why it clashes, and two other tray items.</summary>
+        static void ClashFor(Condition c, out Med clash, out string reason, out Med[] others)
+        {
+            switch (c)
+            {
+                case Condition.Sepsis:
+                    clash = new Med("Co-amoxiclav", "1.2 g", "IV injection");
+                    reason = "Co-amoxiclav contains amoxicillin, a penicillin";
+                    others = new[] { new Med("Clarithromycin", "500 mg", "IV infusion"), new Med("Paracetamol", "1 g", "IV infusion") };
+                    return;
+                case Condition.HipDelirium:
+                    clash = new Med("Co-codamol 30/500", "2 tablets", "oral");
+                    reason = "Co-codamol is codeine plus paracetamol";
+                    others = new[] { new Med("Paracetamol", "1 g", "oral tablets"), new Med("Ibuprofen", "400 mg", "oral tablet") };
+                    return;
+                default:
+                    clash = new Med("Aspirin", "75 mg", "oral tablet");
+                    reason = "it is the very drug on the wristband";
+                    others = new[] { new Med("Clopidogrel", "75 mg", "oral tablet"), new Med("Atenolol", "50 mg", "oral tablet") };
+                    return;
+            }
+        }
+
+        static bool Clashes(string allergy, Med m)
+        {
+            if (allergy == null || m == null) return false;
+            if (allergy == "Penicillin") return m.drug.StartsWith("Co-amox") || m.drug.Contains("amoxicillin");
+            if (allergy == "Codeine") return m.drug.StartsWith("Co-codamol") || m.drug.Contains("Codeine");
+            if (allergy == "Aspirin") return m.drug.StartsWith("Aspirin");
+            return false;
+        }
+
+        void Shuffle<T>(IList<T> list)
+        {
+            for (int i = list.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                var t = list[i]; list[i] = list[j]; list[j] = t;
+            }
+        }
+
+        void BuildSteps()
+        {
+            steps.Clear();
+            var pool = sim.patients.Where(p => p.Active && !p.inArrest).ToList();
+            if (pool.Count == 0) return;
+            Shuffle(pool);
+            var gi = pool.FirstOrDefault(p => p.condition == Condition.GIBleed);
+            if (gi != null && !enoxHoldShown) { pool.Remove(gi); pool.Insert(0, gi); }
+            var chosen = pool.Take(RoundSize(pool.Count)).OrderBy(p => p.bedIndex).ToList();
+
+            var problems = new Problem[chosen.Count];
+            int errors = chosen.Count <= 2 ? 1 : 2;
+            int giIndex = gi != null ? chosen.IndexOf(gi) : -1;
+            if (giIndex >= 0 && !enoxHoldShown) { problems[giIndex] = Problem.OnHold; enoxHoldShown = true; errors--; }
+
+            var order = Enumerable.Range(0, chosen.Count).ToList();
+            Shuffle(order);
+            var used = new HashSet<Problem>();
+            foreach (int i in order)
+            {
+                if (errors <= 0) break;
+                if (problems[i] != Problem.None) continue;
+                var p = chosen[i];
+                var options = new List<Problem> { Problem.Dose, Problem.WrongPatient };
+                if (AllergyCapable(p.condition)) { options.Add(Problem.Allergy); options.Add(Problem.Allergy); }
+                var fresh = options.Where(o => !used.Contains(o)).ToList();
+                var pick = (fresh.Count > 0 ? fresh : options)[rng.Next((fresh.Count > 0 ? fresh : options).Count)];
+                problems[i] = pick;
+                used.Add(pick);
+                errors--;
+            }
+
+            for (int i = 0; i < chosen.Count; i++) steps.Add(MakeStep(chosen[i], problems[i]));
+        }
+
+        Step MakeStep(Patient p, Problem problem)
+        {
+            if (problem == Problem.Allergy && !allergies.ContainsKey(p)) allergies[p] = AllergenFor(p.condition);
+            var st = new Step { p = p, problem = problem };
+            st.wristName = p.name;
+            st.wristDob = Dob(p, 0);
+            st.wristNo = HospNo(p, 0);
+            allergies.TryGetValue(p, out st.allergy);
+            st.chartName = st.wristName; st.chartDob = st.wristDob; st.chartNo = st.wristNo;
+            MedsFor(p.condition, st.allergy != null, out var normal, out var distract, out var tenfold);
+            string he = p.female ? "she" : "he";
+
+            switch (problem)
+            {
+                case Problem.Allergy:
+                    ClashFor(p.condition, out var clash, out var reason, out var others);
+                    st.chart = clash;
+                    st.tray.Add(clash); st.tray.AddRange(others);
+                    st.why = $"The wristband says <b>{st.allergy} allergy</b>, and {reason}. Hold it, tell the doctor and get an alternative prescribed.";
+                    break;
+                case Problem.Dose:
+                    st.chart = new Med(normal.drug, tenfold, normal.route);
+                    st.sensible = normal;
+                    st.tray.Add(normal); st.tray.AddRange(distract);
+                    st.why = $"{normal.drug} <b>{tenfold}</b> is ten times the usual {normal.dose}: a slipped decimal point. Don't give it and don't fix it in your head - the doctor rewrites the chart.";
+                    break;
+                case Problem.OnHold:
+                    st.chart = new Med("Enoxaparin", "40 mg", "subcutaneous");
+                    st.tray.Add(st.chart);
+                    st.tray.Add(new Med("Omeprazole", "40 mg", "IV injection"));
+                    st.tray.Add(new Med("Heparin", "5000 units", "subcutaneous"));
+                    st.why = $"{p.name} is bleeding. Enoxaparin thins the blood: it was put <b>on hold</b> and the chart had not caught up. Hold it and get the chart corrected.";
+                    if (p.notesKnown && !string.IsNullOrEmpty(p.handoverNote)) st.note = "Your handover notes: " + p.handoverNote;
+                    break;
+                case Problem.WrongPatient:
+                    st.chart = normal;
+                    st.chartName = SimilarName(p);
+                    st.chartDob = Dob(p, 3);
+                    st.chartNo = HospNo(p, 1);
+                    st.tray.Add(normal); st.tray.AddRange(distract);
+                    st.why = $"The chart is for <b>{st.chartName}</b>, born {st.chartDob}. The wristband says {p.name}, born {st.wristDob}. Somebody else's chart: check name, date of birth and number every time.";
+                    break;
+                default:
+                    st.chart = normal;
+                    st.tray.Add(normal); st.tray.AddRange(distract);
+                    st.why = $"Right patient, right drug, right dose, right route, right time. {char.ToUpperInvariant(he[0]) + he.Substring(1)} gets {(p.female ? "her" : "his")} {normal.drug.ToLower()} on time.";
+                    break;
+            }
+            Shuffle(st.tray);
+            return st;
+        }
+
+        // ================================================================== open / close
+
+        void Open(int s)
+        {
+            if (IsOpen || s < 0 || sim == null) { Pacer.Finish(PacerId); return; }
+            slot = s;
+            BuildSteps();
+            if (steps.Count == 0) { Pacer.Finish(PacerId); return; }
+            index = 0;
+
+            root = UIKit.Node("Medication round", canvas).Fill();
+            root.SetAsLastSibling();
+            var group = root.gameObject.AddComponent<CanvasGroup>();
+            var dim = root.gameObject.AddComponent<Image>();
+            dim.color = Palette.A(Palette.Black, 0.82f);
+
+            var card = UIKit.Card(root, "Card", Palette.A(Palette.Panel, 0.97f), Palette.A(Palette.High, 0.5f));
+            var outer = (RectTransform)card.transform.parent.parent;
+            outer.At(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1540, 900));
+            var t = card.transform;
+
+            var band = UIKit.Panel(t, "Band", Palette.A(Palette.High, 0.16f));
+            band.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -48), Vector2.zero);
+            var k = UIKit.Text(band.transform, $"MEDICATION ROUND  ·  {ShiftSim.Clock(DueMinutes[slot])} MEDICINES", 16, Palette.High, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+            k.characterSpacing = 5;
+            k.rectTransform.Fill(); k.rectTransform.offsetMin = new Vector2(36, 0);
+            var hint = UIKit.Text(band.transform, "1-3  give     F  flag a problem     ESC  hand the rest over     time stands still", 15, Palette.TextDim, TextAlignmentOptions.MidlineRight);
+            hint.rectTransform.Fill(); hint.rectTransform.offsetMax = new Vector2(-26, 0);
+
+            titleText = UIKit.Text(t, "", 32, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            titleText.rectTransform.Place(new Vector2(0, 1), new Vector2(0.7f, 1), new Vector2(40, -112), new Vector2(0, -62));
+            pips = UIKit.Node("Pips", t).Place(new Vector2(0.6f, 1), new Vector2(1, 1), new Vector2(0, -100), new Vector2(-40, -70));
+
+            stage = UIKit.Node("Stage", t).Place(Vector2.zero, Vector2.one, new Vector2(36, 26), new Vector2(-36, -128));
+
+            ownsModal = true;
+            sim.modalOpen = true;
+            if (g != null && g.Player != null && g.Player.enabled) { frozen = g.Player; frozen.enabled = false; }
+            sim.Play("open");
+            StartCoroutine(UIKit.Fade(group, 0, 1, 0.2f));
+            StartCoroutine(UIKit.Pop(outer, 0.3f, 0f, 0.96f));
+            ShowStep();
+        }
+
+        void Close()
+        {
+            if (!root) return;
+            Destroy(root.gameObject);
+            root = null;
+            stage = bottom = null;
+            ActionMenu.closedFrame = Time.frameCount;   // the same Esc/Enter must not also pause or act elsewhere
+            if (ownsModal)
+            {
+                ownsModal = false;
+                var dm = FindAnyObjectByType<DilemmaModal>();
+                if ((dm == null || !dm.Open) && !TelemetryOverlay.IsOpen) sim.modalOpen = false;
+            }
+            if (frozen) { frozen.enabled = true; frozen = null; }
+
+            int resolved = steps.Count(s => s.resolved);
+            int right = steps.Count(s => s.resolved && s.verdict == Verdict.Right);
+            int caughtNow = steps.Count(s => s.resolved && s.verdict == Verdict.Right && s.problem != Problem.None);
+            int missedNow = steps.Count(s => s.resolved && s.verdict == Verdict.Missed);
+            string when = slot >= 0 ? ShiftSim.Clock(DueMinutes[slot]) : sim.Now;
+            if (slot >= 0) done[slot] = true;
+            roundsDone++;
+
+            if (resolved < steps.Count)
+            {
+                var nurse = Colleague();
+                if (nurse != null) sim.Occupy(nurse, 3f + (steps.Count - resolved) * 3f, "Finishing the medication round");
+                sim.Log($"{sim.Now}  You handed the rest of the {when} medication round to {(nurse != null ? nurse.name : "a colleague")}.", Palette.Calm);
+            }
+            if (resolved > 0)
+            {
+                string extra = caughtNow > 0 ? $", {caughtNow} prescribing error{(caughtNow == 1 ? "" : "s")} caught" : "";
+                if (missedNow > 0) extra += $", {missedNow} near miss{(missedNow == 1 ? "" : "es")}";
+                sim.Log($"{sim.Now}  {when} medication round: {right} of {resolved} patients right first time{extra}.", missedNow > 0 ? Palette.Warn : Palette.Good);
+                if (resolved == steps.Count && right == steps.Count && steps.Count >= 3)
+                {
+                    sim.Integrity(2f);
+                    sim.Say("A clean round: every check done, every error stopped.", Palette.Good);
+                }
+                sim.Occupy(sim.Charge, MinutesFor(resolved), "Medication round");
+            }
+            Pacer.Finish(PacerId);
+            sim.Play("click");
+        }
+
+        // ================================================================== steps
+
+        void Clear(RectTransform rt)
+        {
+            if (!rt) return;
+            for (int i = rt.childCount - 1; i >= 0; i--) Destroy(rt.GetChild(i).gameObject);
+        }
+
+        void ResetKeys()
+        {
+            keys.Clear();
+            enter = null;
+            esc = null;
+            readyAt = Time.unscaledTime + 0.25f;
+        }
+
+        static TextMeshProUGUI Label(Transform parent, string s, float size, Color c, float yTop, float yBottom, float padL = 0f, float padR = 0f,
+            TextAlignmentOptions align = TextAlignmentOptions.TopLeft, FontStyles style = FontStyles.Normal)
+        {
+            var t = UIKit.Text(parent, s, size, c, align, style);
+            t.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(padL, yBottom), new Vector2(-padR, yTop));
+            return t;
+        }
+
+        static RectTransform Column(Transform parent, float x0, float x1, float yTop, float yBottom)
+            => UIKit.Node("Column", parent).Place(new Vector2(x0, 1), new Vector2(x1, 1), new Vector2(0, yBottom), new Vector2(0, yTop));
+
+        static TextMeshProUGUI Kicker(Transform parent, string s, Color c)
+        {
+            var k = Label(parent, s, 15, c, 0, -24, 0, 0, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            k.characterSpacing = 5;
+            return k;
+        }
+
+        void UpdatePips()
+        {
+            Clear(pips);
+            float x = 0f;
+            for (int i = steps.Count - 1; i >= 0; i--)
+            {
+                var s = steps[i];
+                Color c = !s.resolved ? (i == index ? Palette.Text : Palette.PanelLine)
+                    : s.verdict == Verdict.Right ? Palette.Good : s.verdict == Verdict.Partial ? Palette.Warn : Palette.High;
+                var pip = UIKit.Panel(pips, "Pip", c, UIKit.Circle);
+                pip.rectTransform.At(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-x, 0), new Vector2(18, 18));
+                x += 28f;
+            }
+        }
+
+        void ShowStep()
+        {
+            Clear(stage);
+            trayButtons.Clear();
+            var st = steps[index];
+            var p = st.p;
+            titleText.text = $"Patient {index + 1} of {steps.Count}  <color={Hex(Palette.TextDim)}>·  Bed {p.bedIndex + 1}  ·  {ShiftSim.Clock(DueMinutes[slot])} medicines</color>";
+            UpdatePips();
+
+            // ---- wristband
+            var wcol = Column(stage, 0f, 0.3f, 0, -380);
+            Kicker(wcol, "WRISTBAND", Palette.TextDim);
+            var band = UIKit.Panel(wcol, "Wristband", Palette.Linen);
+            band.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -276), new Vector2(0, -36));
+            bool allergic = st.allergy != null;
+            var strip = UIKit.Panel(band.transform, "Strip", allergic ? Palette.Critical : Palette.Calm, UIKit.RoundedSmall);
+            strip.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(10, 12), new Vector2(26, -12));
+            Color ink = Palette.Panel;
+            Label(band.transform, st.wristName, 30, ink, -18, -60, 44, 16, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            Label(band.transform, $"Born  <b>{st.wristDob}</b>\nHospital no.  <b>{st.wristNo}</b>", 21, Palette.A(ink, 0.85f), -70, -140, 44, 16);
+            var allergyBox = UIKit.Panel(band.transform, "Allergy", allergic ? Palette.Critical : Palette.A(Palette.Calm, 0.35f), UIKit.RoundedSmall);
+            allergyBox.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(44, 16), new Vector2(-16, 70));
+            var at = UIKit.Text(allergyBox.transform, allergic ? $"ALLERGY:  {st.allergy.ToUpper()}" : "No known drug allergies", 20, allergic ? Palette.Text : ink, TextAlignmentOptions.Center, FontStyles.Bold);
+            at.rectTransform.Fill(4f);
+            Label(wcol, "Read it on the patient, not on the chart.", 16, Palette.TextDim, -290, -340);
+
+            // ---- drug chart
+            var ccol = Column(stage, 0.33f, 0.64f, 0, -380);
+            Kicker(ccol, "DRUG CHART", Palette.TextDim);
+            var chart = UIKit.Panel(ccol, "Chart", Palette.PanelRaised);
+            chart.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -380), new Vector2(0, -36));
+            var ct = chart.transform;
+            Label(ct, $"<b>{st.chartName}</b>\nBorn {st.chartDob}  ·  {st.chartNo}", 19, Palette.A(Palette.Text, 0.85f), -16, -70, 24, 20);
+            string chartAllergy = st.problem == Problem.Allergy ? "not recorded" : (st.allergy ?? "none known");
+            Label(ct, $"<color={Hex(Palette.TextDim)}>{p.diagnosis}  ·  allergies: {chartAllergy}</color>", 16, Palette.TextDim, -76, -120, 24, 20);
+            var line = UIKit.Panel(ct, "Line", Palette.A(Palette.High, 0.10f), UIKit.RoundedSmall);
+            line.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(14, -264), new Vector2(-14, -126));
+            Label(line.transform, st.chart.drug, 32, Palette.Text, -12, -54, 16, 12, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            Label(line.transform,
+                $"<color={Hex(Palette.TextDim)}>Dose</color>  <b>{st.chart.dose}</b>     <color={Hex(Palette.TextDim)}>Route</color>  <b>{st.chart.route}</b>\n" +
+                $"<color={Hex(Palette.TextDim)}>Time</color>  <b>{ShiftSim.Clock(DueMinutes[slot])}</b>     <color={Hex(Palette.TextDim)}>Signed</color>  Dr. Kemal",
+                19, Palette.Text, -60, -134, 16, 12);
+            if (!string.IsNullOrEmpty(st.note))
+                Label(ct, st.note, 16, Palette.Accent, -274, -336, 24, 20);
+
+            // ---- tray
+            var tcol = Column(stage, 0.67f, 1f, 0, -380);
+            Kicker(tcol, "TRAY  ·  WHAT WILL YOU GIVE?", Palette.TextDim);
+            for (int i = 0; i < st.tray.Count; i++)
+            {
+                int ii = i;
+                var m = st.tray[i];
+                var b = CampaignUI.KeyBtn(tcol, i + 1, $"{m.Line}\n<size=75%><color={Hex(Palette.TextDim)}>{m.route}</color></size>", false, () => PickTray(ii), 0, 0, 22);
+                ((RectTransform)b.transform).Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -36 - (i + 1) * 98f + 12f), new Vector2(0, -36 - i * 98f));
+                trayButtons.Add(b);
+                StartCoroutine(UIKit.Pop(b.transform, 0.28f, 0.04f + i * 0.04f, 0.94f));
+            }
+
+            bottom = UIKit.Node("Bottom", stage).Place(Vector2.zero, Vector2.one, Vector2.zero, new Vector2(0, -400));
+            ShowChoose();
+        }
+
+        void ShowChoose()
+        {
+            phase = Phase.Choose;
+            Clear(bottom);
+            ResetKeys();
+            foreach (var b in trayButtons) if (b) b.interactable = true;
+            var st = steps[index];
+            for (int i = 0; i < st.tray.Count; i++) { int ii = i; keys.Add(() => PickTray(ii)); }
+            keys.Add(StartFlag);
+
+            var tip = UIKit.Text(bottom, $"<b>The five rights</b>   patient  ·  drug  ·  dose  ·  route  ·  time\n" +
+                $"<color={Hex(Palette.TextDim)}>Compare the wristband with the chart, then the chart with the tray. If anything does not fit, stop.</color>",
+                20, Palette.Text, TextAlignmentOptions.TopLeft);
+            tip.lineSpacing = 8;
+            tip.rectTransform.Place(new Vector2(0, 1), new Vector2(0.62f, 1), new Vector2(0, -110), new Vector2(0, -10));
+
+            var flag = CampaignUI.KeyBtn(bottom, st.tray.Count + 1, "Something is wrong: stop and flag  (F)", false, StartFlag, 0, 0, 21);
+            ((RectTransform)flag.transform).Place(new Vector2(0.67f, 1), new Vector2(1, 1), new Vector2(0, -96), new Vector2(0, -10));
+            flag.GetComponent<Image>().color = Palette.A(Palette.Critical, 0.35f);
+
+            var esc2 = UIKit.Text(bottom, "Esc: hand the rest of the round to a colleague", 16, Palette.TextDim, TextAlignmentOptions.BottomLeft);
+            esc2.rectTransform.Place(Vector2.zero, new Vector2(1, 0), Vector2.zero, new Vector2(0, 30));
+            esc = Close;
+        }
+
+        void StartFlag()
+        {
+            if (phase != Phase.Choose) return;
+            phase = Phase.Reason;
+            Clear(bottom);
+            ResetKeys();
+            foreach (var b in trayButtons) if (b) b.interactable = false;
+
+            var q = UIKit.Text(bottom, "What is wrong?", 26, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            q.rectTransform.Place(new Vector2(0, 1), new Vector2(0.3f, 1), new Vector2(0, -60), new Vector2(0, -10));
+            var back = UIKit.Text(bottom, "Esc: back to the tray", 16, Palette.TextDim, TextAlignmentOptions.TopLeft);
+            back.rectTransform.Place(new Vector2(0, 1), new Vector2(0.3f, 1), new Vector2(0, -100), new Vector2(0, -64));
+
+            var reasons = new (Problem pr, string label)[]
+            {
+                (Problem.Allergy, "Allergy clash"),
+                (Problem.Dose, "The dose is wrong"),
+                (Problem.OnHold, "This drug should be on hold"),
+                (Problem.WrongPatient, "Wrong patient's chart"),
+            };
+            for (int i = 0; i < reasons.Length; i++)
+            {
+                var r = reasons[i];
+                int c = i % 2, row = i / 2;
+                var b = CampaignUI.KeyBtn(bottom, i + 1, r.label, false, () => PickReason(r.pr), 0, 0, 21);
+                float x0 = 0.32f + c * 0.34f, x1 = x0 + 0.33f;
+                ((RectTransform)b.transform).Place(new Vector2(x0, 1), new Vector2(x1, 1), new Vector2(0, -88 - row * 92f), new Vector2(0, -10 - row * 92f));
+                StartCoroutine(UIKit.Pop(b.transform, 0.25f, 0.02f + i * 0.03f, 0.94f));
+                keys.Add(() => PickReason(r.pr));
+            }
+            esc = ShowChoose;
+            sim.Play("click");
+        }
+
+        // ================================================================== answers
+
+        void PickTray(int i)
+        {
+            if (phase != Phase.Choose || IsBlocked()) return;
+            var st = steps[index];
+            var m = st.tray[i];
+            if (st.problem == Problem.None)
+            {
+                if (m.Same(st.chart)) Resolve(st, Verdict.Right, "Given safely", st.why);
+                else
+                {
+                    string d = $"You picked {m.Line} ({m.route}); the chart says {st.chart.Line} ({st.chart.route}).";
+                    if (Clashes(st.allergy, m)) d += $" And {m.drug} clashes with the {st.allergy.ToLower()} allergy on the wristband.";
+                    Resolve(st, Verdict.Missed, "Wrong item from the tray", d + " Read the chart against the box, every time.");
+                }
+            }
+            else if (st.problem == Problem.Dose && st.sensible != null && m.Same(st.sensible))
+                Resolve(st, Verdict.Partial, "Right instinct, wrong fix",
+                    $"You gave the usual dose instead of what was written. {st.why}");
+            else
+                Resolve(st, Verdict.Missed, "This one should not have been given", st.why);
+        }
+
+        void PickReason(Problem r)
+        {
+            if (phase != Phase.Reason || IsBlocked()) return;
+            var st = steps[index];
+            if (st.problem == Problem.None)
+                Resolve(st, Verdict.Partial, "Nothing wrong here",
+                    "Right patient, drug, dose, route and time. Stopping to ask costs a minute and never hurts anyone - but this one was fine to give.");
+            else if (r == st.problem)
+                Resolve(st, Verdict.Right, "Caught it", st.why);
+            else
+                Resolve(st, Verdict.Partial, "Right to stop", "Stopping was the right call, but look again: " + st.why);
+        }
+
+        bool IsBlocked() => Time.unscaledTime < readyAt;
+
+        void Resolve(Step st, Verdict v, string head, string detail)
+        {
+            st.resolved = true;
+            st.verdict = v;
+            st.head = head;
+            var p = st.p;
+            checkedCount++;
+            switch (v)
+            {
+                case Verdict.Right:
+                    rightFirstTime++;
+                    if (st.problem != Problem.None)
+                    {
+                        caught++;
+                        sim.Integrity(2f);
+                        p.comfort = Mathf.Min(100f, p.comfort + 2f);
+                        if (st.problem == Problem.OnHold) sim.flags.Add("medRoundEnoxHeld");
+                        sim.Say($"Caught: {ProblemName(st.problem)} for {p.name}", Palette.Good);
+                        sim.Play("ping");
+                    }
+                    else
+                    {
+                        sim.Integrity(0.5f);
+                        p.comfort = Mathf.Min(100f, p.comfort + 4f);
+                        sim.Play("click");
+                    }
+                    break;
+                case Verdict.Partial:
+                    if (st.problem != Problem.None) sim.Integrity(0.5f);
+                    sim.Play("click");
+                    break;
+                case Verdict.Missed:
+                    missed++;
+                    sim.nearMisses++;
+                    sim.Integrity(-1.5f);
+                    var buddy = Colleague();
+                    string who = buddy != null ? buddy.name : "the second checker";
+                    sim.Log($"{sim.Now}  Medication round: {ProblemName(st.problem)} for {p.name} - caught by {who} at the second check.", Palette.Warn);
+                    sim.Say($"Near miss: {who} stopped it at the second check", Palette.Warn);
+                    sim.Play("alert");
+                    break;
+            }
+            ShowFeedback(st, v, head, detail);
+        }
+
+        static string ProblemName(Problem p)
+        {
+            switch (p)
+            {
+                case Problem.Allergy: return "an allergy clash";
+                case Problem.Dose: return "a tenfold dose";
+                case Problem.OnHold: return "a drug that was on hold";
+                case Problem.WrongPatient: return "the wrong patient's chart";
+                default: return "the wrong item";
+            }
+        }
+
+        void ShowFeedback(Step st, Verdict v, string head, string detail)
+        {
+            phase = Phase.Feedback;
+            Clear(bottom);
+            ResetKeys();
+            readyAt = Time.unscaledTime + 0.35f;
+            UpdatePips();
+
+            // show what was right on the tray
+            for (int i = 0; i < trayButtons.Count && i < st.tray.Count; i++)
+            {
+                var b = trayButtons[i];
+                if (!b) continue;
+                b.interactable = false;
+                bool good = st.problem == Problem.None && st.tray[i].Same(st.chart);
+                var img = b.GetComponent<Image>();
+                if (img) img.color = good ? Palette.A(Palette.Good, 0.45f) : Palette.A(Palette.PanelRaised, 0.6f);
+            }
+
+            Color c = v == Verdict.Right ? Palette.Good : v == Verdict.Partial ? Palette.Warn : Palette.High;
+            var panel = UIKit.Panel(bottom, "Verdict", Palette.A(c, 0.12f));
+            panel.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(0, 0), new Vector2(0, -6));
+            var stripe = UIKit.Panel(panel.transform, "Stripe", c, UIKit.RoundedSmall);
+            stripe.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(10, 14), new Vector2(18, -14));
+            Label(panel.transform, head, 30, c, -18, -60, 40, 320, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var d = Label(panel.transform, detail, 21, Palette.A(Palette.Text, 0.9f), -66, -260, 40, 320);
+            d.lineSpacing = 6;
+
+            bool last = index >= steps.Count - 1;
+            var next = CampaignUI.KeyBtn(panel.transform, 0, last ? "Finish the round  (Enter)" : "Next patient  (Enter)", true, Next, 0, 0, 21);
+            ((RectTransform)next.transform).At(new Vector2(1, 0), new Vector2(1, 0), new Vector2(-24, 24), new Vector2(280, 72));
+            StartCoroutine(UIKit.Pop(panel.transform, 0.25f, 0f, 0.97f));
+            enter = Next;
+            esc = Next;
+        }
+
+        void Next()
+        {
+            if (phase != Phase.Feedback || IsBlocked()) return;
+            index++;
+            if (index >= steps.Count) ShowSummary();
+            else ShowStep();
+        }
+
+        void ShowSummary()
+        {
+            phase = Phase.Summary;
+            Clear(stage);
+            ResetKeys();
+            readyAt = Time.unscaledTime + 0.4f;
+            trayButtons.Clear();
+            bottom = null;
+            UpdatePips();
+
+            int right = steps.Count(s => s.verdict == Verdict.Right);
+            int errs = steps.Count(s => s.problem != Problem.None);
+            int caughtNow = steps.Count(s => s.verdict == Verdict.Right && s.problem != Problem.None);
+            titleText.text = "Round complete";
+            Color c = right == steps.Count ? Palette.Good : right >= steps.Count - 1 ? Palette.Warn : Palette.High;
+
+            var big = Label(stage, $"<color={Hex(c)}>{right} of {steps.Count}</color> right first time", 48, Palette.Text, -10, -80, 0, 0, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            big.textWrappingMode = TextWrappingModes.NoWrap;
+            Label(stage, errs > 0 ? $"{caughtNow} of {errs} prescribing error{(errs == 1 ? "" : "s")} stopped before they reached a patient." : "No errors on the charts tonight.",
+                22, Palette.TextDim, -86, -124);
+
+            float y = -150f;
+            foreach (var s in steps)
+            {
+                Color vc = s.verdict == Verdict.Right ? Palette.Good : s.verdict == Verdict.Partial ? Palette.Warn : Palette.High;
+                var row = UIKit.Panel(stage, "Row", Palette.A(Palette.PanelRaised, 0.8f));
+                row.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, y - 64), new Vector2(0, y));
+                var dot = UIKit.Panel(row.transform, "Dot", vc, UIKit.Circle);
+                dot.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(20, 0), new Vector2(18, 18));
+                var tx = UIKit.Text(row.transform,
+                    $"<b>Bed {s.p.bedIndex + 1}  {s.p.name}</b>   <color={Hex(Palette.TextDim)}>{s.chart.Line}  ·  {(s.problem == Problem.None ? "fine to give" : ProblemName(s.problem))}</color>",
+                    20, Palette.Text, TextAlignmentOptions.MidlineLeft);
+                tx.textWrappingMode = TextWrappingModes.NoWrap;
+                tx.overflowMode = TextOverflowModes.Ellipsis;
+                tx.rectTransform.Place(Vector2.zero, new Vector2(0.72f, 1), new Vector2(54, 0), Vector2.zero);
+                var vt = UIKit.Text(row.transform, s.head ?? "", 19, vc, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
+                vt.rectTransform.Place(new Vector2(0.72f, 0), Vector2.one, Vector2.zero, new Vector2(-20, 0));
+                y -= 74f;
+            }
+
+            Label(stage, "The second check by a colleague is a safety net, not the plan. Every stop you make protects someone who is asleep.",
+                18, Palette.TextDim, y - 10, y - 60);
+
+            var doneBtn = CampaignUI.KeyBtn(stage, 0, $"Back to the ward  (Enter)  ·  {Mathf.RoundToInt(MinutesFor(steps.Count))} min", true, Close, 0, 0, 21);
+            ((RectTransform)doneBtn.transform).At(new Vector2(1, 0), new Vector2(1, 0), new Vector2(0, 0), new Vector2(420, 76));
+            enter = Close;
+            esc = Close;
+            sim.Play(right == steps.Count ? "choose" : "ping");
+        }
+
+        // ================================================================== keys
+
+        void HandleKeys()
+        {
+            var kb = Keyboard.current;
+            if (kb == null) return;
+            if (kb.escapeKey.wasPressedThisFrame) ActionMenu.closedFrame = Time.frameCount;   // never also the pause menu
+            if (Time.unscaledTime < readyAt) return;
+            for (int k = 0; k < keys.Count && k < 9; k++)
+            {
+                if (keys[k] == null) continue;
+                if (kb[Key.Digit1 + k].wasPressedThisFrame || kb[Key.Numpad1 + k].wasPressedThisFrame) { keys[k](); return; }
+            }
+            if (phase == Phase.Choose && kb.fKey.wasPressedThisFrame) { StartFlag(); return; }
+            if (enter != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)) { enter(); return; }
+            if (esc != null && kb.escapeKey.wasPressedThisFrame) esc();
+        }
+
+        // ================================================================== report
+
+        /// <summary>Lines for the morning report (empty if no round was done personally).</summary>
+        public static List<string> ReportLines()
+        {
+            var l = new List<string>();
+            var m = Instance;
+            if (m == null || m.checkedCount == 0) return l;
+            l.Add($"Medication rounds: {m.rightFirstTime} of {m.checkedCount} doses checked right first time.");
+            if (m.caught > 0) l.Add($"You stopped {m.caught} prescribing error{(m.caught == 1 ? "" : "s")} before {(m.caught == 1 ? "it" : "they")} reached a patient.");
+            if (m.missed > 0) l.Add($"{m.missed} medication near miss{(m.missed == 1 ? " was" : "es were")} only caught at the second check.");
+            return l;
+        }
+    }
+}

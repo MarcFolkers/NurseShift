@@ -42,7 +42,8 @@ namespace NurseShift
         Camera cam;
         PlayerController player;
         Canvas canvas;
-        bool started, reportShown;
+        bool started, reportShown, handoverStarted;
+        HandoverGame handover;
         float dilemmaCooldown, bellTimer;
         float waitUntil = -1f;
         Patient obsResultFor;
@@ -109,6 +110,7 @@ namespace NurseShift
             modal = canvas.gameObject.AddComponent<DilemmaModal>();
             modal.Init(sim, audioFx);
             report = canvas.gameObject.AddComponent<ReportScreen>();
+            handover = canvas.gameObject.AddComponent<HandoverGame>();
             title = canvas.gameObject.AddComponent<TitleScreen>();
             if (Campaign.InCareerNight)
             {
@@ -128,12 +130,22 @@ namespace NurseShift
                     else card = SettingsCard.Build(title.root, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-110, -190), audioFx.Play);
                 }, out _);
                 ((RectTransform)sb.transform).At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(556, -412), new Vector2(230, 60));
+                DifficultyUI.BuildTitleToggle(title.root, new Vector2(802, -412), _ => audioFx.Play("click"));
+                LearnMode.BuildTitleToggle(title.root, new Vector2(1036, -412), _ => audioFx.Play("click"));
+                Records.BuildPanel(title.root);
             }
 
             sim.Toast += (msg, c) => { if (waitUntil > 0 && (c == Palette.Critical || c == Palette.Accent || c == Palette.High)) StopWait(); };
             WorldInteractions.Create(this, ward, sim);
             Telemetry.Install(ward, sim, canvas.transform);
             WardJobs.Install(this, ward, sim, canvas.transform);
+            Pacer.Reset();
+            WardEvents.Install(this, ward, sim, canvas.transform);
+            MedRound.Install(this, sim, canvas.transform);
+            TeamBreaks.Install(sim, canvas.transform);
+            LearnCards.Watch(sim, canvas.transform);
+            Records.Install(sim, canvas.transform);
+            Atmosphere.Install(ward, sim);
         }
 
         void BuildCamera()
@@ -237,7 +249,7 @@ namespace NurseShift
             dilemmaCooldown = 1.0f;
         }
 
-        public bool UiOpen => !started || reportShown || modal.Open || menu.Open || pause.Open || board.boardOpen || TelemetryOverlay.IsOpen;
+        public bool UiOpen => !started || reportShown || modal.Open || menu.Open || pause.Open || board.boardOpen || TelemetryOverlay.IsOpen || MedRound.IsOpen || HandoverGame.IsOpen;
         bool Working => sim.Charge.task != null;
 
         // F8: inspection camera that cycles through beds, colleagues and you (for screenshots); F7: next angle; F9: back to normal
@@ -355,7 +367,7 @@ namespace NurseShift
             var f = !ui && !Working && waitUntil <= 0 ? player.focus : null;
             walk.SetPrompt(f != null ? $"<color={UIKit.Hex(Palette.Accent)}><b>E</b></color>   {f.Prompt}" : null);
             walk.group.alpha = Mathf.MoveTowards(walk.group.alpha, board.boardOpen || reportShown ? 0f : 1f, Time.deltaTime * 4f);
-            if (kb != null && !reportShown)
+            if (kb != null && !reportShown && !MedRound.IsOpen && !HandoverGame.IsOpen)
             {
                 if (f != null && kb.eKey.wasPressedThisFrame) { audioFx.Play("click"); f.Use(); }
                 if (kb.tabKey.wasPressedThisFrame && !modal.Open && !menu.Open && !pause.Open && !Working) { if (board.boardOpen) CloseBoard(); else OpenBoard(null); }
@@ -377,7 +389,7 @@ namespace NurseShift
             }
 
             // ---- dilemmas
-            if (!modal.Open && !menu.Open && !pause.Open && !board.boardOpen && !reportShown && !TelemetryOverlay.IsOpen)
+            if (!modal.Open && !menu.Open && !pause.Open && !board.boardOpen && !reportShown && !TelemetryOverlay.IsOpen && !MedRound.IsOpen && !HandoverGame.IsOpen && !handoverStarted)
             {
                 dilemmaCooldown -= Time.deltaTime;
                 if (dilemmaCooldown <= 0f)
@@ -388,26 +400,44 @@ namespace NurseShift
                         StopWait();
                         bool first = d.id == "handover";
                         if (d.focus != null) board.Select(d.focus);
+                        Pacer.NoteDilemma(sim.minute);
                         modal.Show(d, canvas.transform, () =>
                         {
                             dilemmaCooldown = 1.5f;
+                            LearnCards.Show(canvas.transform, d.id);
                             if (first) sim.Say("Walk the ward with WASD. Press E at a bed, Tab for the ward board.", Palette.Cyan);
                         });
                     }
                 }
             }
 
-            if (sim.ended && !modal.Open && !reportShown)
+            if (sim.ended && !modal.Open && !reportShown && !handoverStarted)
             {
-                reportShown = true;
-                menu.Close(); pause.Close(); SetBoard(false);
-                StartCoroutine(UIKit.Fade(walk.group, 1, 0, 0.8f));
+                handoverStarted = true;
+                menu.Close(); pause.Close(); SetBoard(false); StopWait();
                 player.controlsCamera = false;
-                rig.attract = true;
-                audioFx.SetMusic(0.45f);
-                audioFx.Play("open");
-                report.Show(sim, canvas.transform, Restart, Quit);
+                handover.Show(sim, canvas.transform, ShowReport);
             }
+        }
+
+        void ShowReport()
+        {
+            if (reportShown) return;
+            reportShown = true;
+            StartCoroutine(UIKit.Fade(walk.group, 1, 0, 0.8f));
+            player.controlsCamera = false;
+            rig.attract = true;
+            audioFx.SetMusic(0.45f);
+            audioFx.Play("open");
+            report.Show(sim, canvas.transform, Restart, Quit);
+        }
+
+        /// <summary>Shows a paced event (WardEvents) in the dilemma modal.</summary>
+        public void ShowEventDilemma(Dilemma d)
+        {
+            StopWait();
+            if (d.focus != null) board.Select(d.focus);
+            modal.Show(d, canvas.transform, () => { dilemmaCooldown = 1.5f; LearnCards.Show(canvas.transform, d.id); });
         }
 
         // ================================================================== board and waiting

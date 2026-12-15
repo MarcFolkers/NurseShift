@@ -147,7 +147,7 @@ namespace NurseShift
                 p.severity -= p.trend * 3.5f;
                 RecordObs(p, -240f);
                 p.severity += p.trend * 3.5f;
-                p.nextBellAt = 20f + Rand() * 70f;
+                p.nextBellAt = (20f + Rand() * 70f) / GameDifficulty.BellRate;
             }
             Log(Now + "  You take charge of Ward 4B: 6 patients, 3 colleagues, 1 doctor for the whole hospital.", Palette.Calm);
         }
@@ -438,6 +438,7 @@ namespace NurseShift
                 float tr = p.trend + p.extraTrend;
                 // neglect makes everything worse
                 if (p.comfort < 25f && p.condition != Condition.Palliative) tr += 0.01f;
+                if (tr > 0f) tr *= GameDifficulty.Deterioration;
                 p.severity = Mathf.Clamp(p.severity + tr * dm / 60f, 0f, 1f);
 
                 float decay = p.condition == Condition.Palliative ? 9f : 5f;
@@ -451,7 +452,7 @@ namespace NurseShift
                 {
                     p.callBell = true;
                     p.callBellSince = minute;
-                    p.nextBellAt = minute + 50f + Rand() * 80f;
+                    p.nextBellAt = minute + (50f + Rand() * 80f) / GameDifficulty.BellRate;
                     Say($"Call bell - {p.name}", Palette.Accent);
                     Play("bell");
                     Changed(p);
