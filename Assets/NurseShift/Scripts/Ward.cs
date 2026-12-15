@@ -329,8 +329,13 @@ namespace NurseShift
                 var tv2 = patient.TrueVitals(sim.minute);
                 bool delirious = patient.condition == Condition.HipDelirium && (patient.comfort < 40 || patient.callBell) && !patient.sitter && !patient.sedated;
                 patAnim.restless = delirious;
-                patAnim.mood = Mathf.Clamp01((patient.severity - 0.3f) / 0.45f + (patient.comfort < 40f ? 0.35f : 0f) + (patient.callBell ? 0.25f : 0f));
-                patAnim.sleeping = !delirious && !patient.callBell && (tv2.avpu == Avpu.Voice || (patient.severity < 0.55f && patient.comfort >= 45f && sim.minute > 60f && Mathf.PerlinNoise(patient.id * 3.1f, sim.minute * 0.01f) > 0.45f));
+                patAnim.mood = Mathf.Clamp01((patient.comfort < 40f ? 0.45f : 0f) + (patient.callBell ? 0.3f : 0f));
+                // the face follows the TRUE state: a sharp eye sees deterioration before the numbers do
+                patAnim.illness = Mathf.Clamp01((patient.severity - 0.22f) / 0.55f);
+                patAnim.pallor = Mathf.Clamp01((115f - tv2.sbp) / 30f + (tv2.hr - 105f) / 40f * 0.5f);
+                patAnim.cyanosis = Mathf.Clamp01((93f - tv2.spo2) / 8f);
+                patAnim.fever = Mathf.Clamp01((tv2.temp - 37.9f) / 1.1f);
+                patAnim.sleeping = !delirious && !patient.callBell && (tv2.avpu == Avpu.Voice || (patient.severity < 0.45f && patient.comfort >= 45f && sim.minute > 60f && Mathf.PerlinNoise(patient.id * 3.1f, sim.minute * 0.01f) > 0.45f));
                 var pl = GameBootstrap.Instance ? GameBootstrap.Instance.Player : null;
                 Vector3 eye = pl ? pl.transform.position + Vector3.up * 1.45f : Vector3.zero;
                 patAnim.lookAt = pl && (eye - transform.position).sqrMagnitude < 12f ? eye : (Vector3?)null;

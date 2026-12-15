@@ -20,6 +20,7 @@ namespace NurseShift
         {
             MeshGen.Clear();
             prims.Clear();
+            CharacterAnimator.DebugIll = -1f;
             Interactable.All.Clear();
             Door.Movers.Clear();
         }
@@ -45,7 +46,7 @@ namespace NurseShift
             Color top = cloth;
             Color bottom = scrubs ? Color.Lerp(cloth, Color.black, 0.22f) : cloth;
             Color shoe = scrubs ? new Color(0.93f, 0.94f, 0.96f) : new Color(0.98f, 0.78f, 0.22f);   // white clogs / yellow grip socks
-            var mSkin = Mats.Get(skin, 0.38f);
+            Material mSkin = Mats.Get(skin, 0.38f);
             var mSkinShade = Mats.Get(skinShade, 0.3f);
             var mTop = Mats.Get(top, 0.12f);
             var mTopDark = Mats.Get(Color.Lerp(top, Color.black, 0.18f), 0.12f);
@@ -56,8 +57,18 @@ namespace NurseShift
             var mWhite = Mats.Get(new Color(0.97f, 0.97f, 0.99f), 0.7f);
             var mPupil = Mats.Get(new Color(0.07f, 0.06f, 0.09f), 0.85f);
             var mBrow = Mats.Get(Color.Lerp(hairColor, Color.black, 0.35f), 0.2f);
-            var mMouth = Mats.Get(new Color(0.32f, 0.1f, 0.12f), 0.3f);
-            var mBlush = Mats.Get(Color.Lerp(skin, new Color(1f, 0.45f, 0.5f), 0.3f), 0.2f);
+            Material mMouth = Mats.Get(new Color(0.32f, 0.1f, 0.12f), 0.3f);
+            Material mBlush = Mats.Get(Color.Lerp(skin, new Color(1f, 0.45f, 0.5f), 0.3f), 0.2f);
+            if (!scrubs)
+            {
+                // patients get their own skin, lip and cheek materials so illness can show on their face
+                mSkin = new Material(mSkin);
+                mMouth = new Material(mMouth);
+                mBlush = new Material(mBlush);
+                r.patient = true;
+                r.skinMat = mSkin; r.mouthMat = mMouth; r.blushMat = mBlush;
+                r.skin = skin; r.blush = mBlush.GetColor("_BaseColor"); r.lips = mMouth.GetColor("_BaseColor");
+            }
             var mMetal = Mats.Get(new Color(0.75f, 0.78f, 0.82f), 0.85f);
             var mTube = Mats.Get(new Color(0.16f, 0.17f, 0.2f), 0.5f);
 
@@ -179,6 +190,27 @@ namespace NurseShift
             r.mouthOpen = Part(r.mouth, Round(), mMouth, new Vector3(0, 0.012f, 0), new Vector3(0.065f, 0.045f, 0.02f)).transform;
             r.mouthOpen.gameObject.SetActive(false);
 
+            if (r.patient)
+            {
+                // tired, sunken eyes and beads of sweat, shown when the patient is unwell
+                var circles = Mats.Get(Color.Lerp(skin, new Color(0.35f, 0.25f, 0.4f), 0.4f), 0.2f);
+                r.sickBits = new List<GameObject>
+                {
+                    Part(h, Round(), circles, new Vector3(-0.095f, 0.175f, 0.197f), new Vector3(0.085f, 0.03f, 0.02f)),
+                    Part(h, Round(), circles, new Vector3(0.095f, 0.175f, 0.197f), new Vector3(0.085f, 0.03f, 0.02f)),
+                };
+                var sweat = Mats.Get(new Color(0.8f, 0.9f, 1f), 0.95f);
+                r.sweatBits = new List<GameObject>
+                {
+                    Part(h, Round(), sweat, new Vector3(-0.07f, 0.37f, 0.19f), new Vector3(0.018f, 0.026f, 0.014f)),
+                    Part(h, Round(), sweat, new Vector3(0.11f, 0.355f, 0.19f), new Vector3(0.016f, 0.022f, 0.012f)),
+                    Part(h, Round(), sweat, new Vector3(0.02f, 0.39f, 0.18f), new Vector3(0.014f, 0.02f, 0.012f)),
+                    Part(h, Round(), sweat, new Vector3(-0.19f, 0.28f, 0.12f), new Vector3(0.016f, 0.024f, 0.012f)),
+                };
+                foreach (var g in r.sickBits) g.SetActive(false);
+                foreach (var g in r.sweatBits) g.SetActive(false);
+            }
+
             BuildHair(h, hair, mHair, rnd);
 
             // ---------------- finish
@@ -276,6 +308,10 @@ namespace NurseShift
             public float scale = 1f;
             public Transform hips, spine, chest, neck, head, armL, armR, elbowL, elbowR, handL, handR, legL, legR, kneeL, kneeR, footL, footR;
             public Transform eyeL, eyeR, pupilL, pupilR, browL, browR, mouth, mouthOpen;
+            public bool patient;
+            public Material skinMat, mouthMat, blushMat;
+            public Color skin, blush, lips;
+            public List<GameObject> sickBits, sweatBits;
         }
     }
 
@@ -411,12 +447,16 @@ namespace NurseShift
         public float mood;
         public bool sleeping;
         public bool restless;
+        /// <summary>Patients only (0..1): how unwell they look overall, how pale, how blue, how feverish.</summary>
+        public float illness, pallor, cyanosis, fever;
+        /// <summary>Debug preview (F6): forces every patient to look this ill; negative = off.</summary>
+        public static float DebugIll = -1f;
         /// <summary>Optional point to look at (world space), e.g. the player walking past.</summary>
         public Vector3? lookAt;
 
         CharacterFactory.Rig r;
         string state = "Idle_Loop";
-        float phase, seed, blinkTimer = 2f, blink, lookYaw, lookPitch, moodSm, sleepSm;
+        float phase, seed, blinkTimer = 2f, blink, lookYaw, lookPitch, moodSm, sleepSm, illSm, palSm, cyaSm, fevSm;
         readonly Dictionary<Transform, Quaternion> target = new Dictionary<Transform, Quaternion>();
         float hipY, fade = 0.25f, glanceTimer, glanceYaw;
 
@@ -449,6 +489,12 @@ namespace NurseShift
             float tt = Time.time * Mathf.Max(0.2f, speed) + seed;
             moodSm = Mathf.MoveTowards(moodSm, Mathf.Clamp01(mood), dt * 0.5f);
             sleepSm = Mathf.MoveTowards(sleepSm, sleeping ? 1f : 0f, dt * 0.8f);
+            if (DebugIll >= 0f && r.patient) { illness = DebugIll; pallor = DebugIll * 0.8f; cyanosis = DebugIll > 0.9f ? 1f : 0f; fever = DebugIll > 0.4f && DebugIll < 0.9f ? 1f : 0f; sleeping = false; }
+            illSm = Mathf.MoveTowards(illSm, Mathf.Clamp01(illness), dt * (DebugIll >= 0f ? 2f : 0.3f));
+            palSm = Mathf.MoveTowards(palSm, Mathf.Clamp01(pallor), dt * 0.3f);
+            cyaSm = Mathf.MoveTowards(cyaSm, Mathf.Clamp01(cyanosis), dt * 0.3f);
+            fevSm = Mathf.MoveTowards(fevSm, Mathf.Clamp01(fever), dt * 0.3f);
+            float distress = Mathf.Max(moodSm, illSm * 0.85f);
 
             bool sitting = state.StartsWith("Sitting");
             bool walking = state.StartsWith("Walk");
@@ -562,6 +608,7 @@ namespace NurseShift
                 if (Mathf.Abs(yaw) < 115f) { headY = Mathf.Clamp(yaw, -70f, 70f); headX = Mathf.Clamp(pitch, -30f, 25f); }
             }
             if (sleepSm > 0.5f) { headY = 14f * Mathf.Sign(Mathf.Sin(seed * 7f) + 0.01f); headX = -3f; headZ = 0; }
+            if (illSm > 0.7f && !restless) { headY = Mathf.Lerp(headY, 22f * Mathf.Sign(Mathf.Sin(seed * 7f) + 0.01f), (illSm - 0.7f) * 3f); headZ += 6f * (illSm - 0.7f) * 3f; }
 
             lookYaw = Mathf.Lerp(lookYaw, headY, 1f - Mathf.Exp(-dt * 5f));
             lookPitch = Mathf.Lerp(lookPitch, headX, 1f - Mathf.Exp(-dt * 5f));
@@ -585,25 +632,50 @@ namespace NurseShift
             if (blinkTimer <= 0f) { blink = 1f; blinkTimer = 2f + Mathf.PerlinNoise(Time.time * 0.3f, seed) * 4f; }
             blink = Mathf.MoveTowards(blink, 0f, dt * 7f);
             float closed = Mathf.Max(Mathf.Sin(Mathf.Clamp01(blink) * Mathf.PI), sleepSm);
-            float eyeY = Mathf.Lerp(1f, 0.08f, closed);
+            float eyeY = Mathf.Lerp(Mathf.Lerp(1f, 0.42f, illSm), 0.08f, closed);
             r.eyeL.localScale = r.eyeR.localScale = new Vector3(1f, eyeY, 1f);
             // pupils lead the head turn a little
             float px = Mathf.Clamp((headY - lookYaw) * 0.0008f + lookYaw * 0.00015f, -0.015f, 0.015f);
             r.pupilL.localPosition = r.pupilR.localPosition = new Vector3(px, -0.005f, 0.02f);
             // brows: lifted when talking, knitted and tilted up in the middle when distressed
             float lift = (talking ? 0.012f * Mathf.Max(0, Mathf.Sin(tt * 2.6f)) : 0f) - sleepSm * 0.008f;
-            float tilt = moodSm * 22f;
-            r.browL.localPosition = new Vector3(-0.105f + moodSm * 0.012f, 0.318f + lift + moodSm * 0.008f, 0.212f);
-            r.browR.localPosition = new Vector3(0.105f - moodSm * 0.012f, 0.318f + lift + moodSm * 0.008f, 0.212f);
+            float tilt = distress * 22f;
+            r.browL.localPosition = new Vector3(-0.105f + distress * 0.012f, 0.318f + lift + distress * 0.008f, 0.212f);
+            r.browR.localPosition = new Vector3(0.105f - distress * 0.012f, 0.318f + lift + distress * 0.008f, 0.212f);
             r.browL.localRotation = Quaternion.Euler(0, 0, -tilt);
             r.browR.localRotation = Quaternion.Euler(0, 0, tilt);
             // mouth: smile when calm, flat then frown when distressed, chatter when talking
-            bool open = talking && Mathf.Sin(tt * 13f) + Mathf.Sin(tt * 7.3f) > 0.2f;
+            // very unwell patients breathe through an open mouth, in time with their breathing
+            bool gasp = r.patient && illSm > 0.6f;
+            bool open = (talking && Mathf.Sin(tt * 13f) + Mathf.Sin(tt * 7.3f) > 0.2f) || gasp;
             r.mouthOpen.gameObject.SetActive(open);
-            float curve = Mathf.Lerp(1f, -0.9f, moodSm) * (sleepSm > 0.5f ? 0.4f : 1f);
+            if (gasp) r.mouthOpen.localScale = new Vector3(0.05f, 0.03f + Mathf.Max(0f, br) * 1.2f + (illSm - 0.6f) * 0.05f, 0.02f);
+            else r.mouthOpen.localScale = new Vector3(0.065f, 0.045f, 0.02f);
+            // patients never beam: a soft smile at best, flat when unwell, a frown when worse
+            float calmCurve = r.patient ? 0.45f : 1f;
+            float curve = Mathf.Lerp(calmCurve, -0.9f, distress);
+            if (r.patient && illSm > 0.3f) curve = Mathf.Min(curve, Mathf.Lerp(0f, -0.9f, (illSm - 0.3f) / 0.7f));
+            if (sleepSm > 0.5f && illSm < 0.3f) curve *= 0.4f;
             r.mouth.localScale = new Vector3(1f, Mathf.Max(0.15f, Mathf.Abs(curve)), 1f);
             r.mouth.localRotation = Quaternion.Euler(0, 0, curve < 0 ? 180f : 0f);
             r.mouth.localPosition = new Vector3(0, curve < 0 ? 0.09f : 0.112f, 0.208f);
+
+            if (r.patient)
+            {
+                // pale and grey with shock or bleeding, a blue tinge with low oxygen, flushed and sweaty with fever
+                var c = Color.Lerp(r.skin, new Color(0.8f, 0.79f, 0.74f) * Mathf.Max(0.55f, r.skin.grayscale + 0.15f), palSm * 0.5f);
+                c = Color.Lerp(c, new Color(0.58f, 0.64f, 0.78f) * Mathf.Max(0.5f, r.skin.grayscale + 0.1f), cyaSm * 0.35f);
+                c = Color.Lerp(c, new Color(0.9f, 0.45f, 0.4f), fevSm * 0.1f);
+                r.skinMat.SetColor("_BaseColor", c);
+                r.mouthMat.SetColor("_BaseColor", Color.Lerp(Color.Lerp(r.lips, new Color(0.45f, 0.35f, 0.38f), palSm * 0.6f), new Color(0.25f, 0.3f, 0.58f), cyaSm));
+                var cheek = Color.Lerp(r.blush, c, Mathf.Max(palSm, cyaSm) * 0.9f);
+                cheek = Color.Lerp(cheek, new Color(0.95f, 0.3f, 0.3f), fevSm * 0.7f);
+                r.blushMat.SetColor("_BaseColor", cheek);
+                bool sickFace = illSm > 0.35f;
+                foreach (var g in r.sickBits) if (g.activeSelf != sickFace) g.SetActive(sickFace);
+                bool sweaty = fevSm > 0.35f || (palSm > 0.5f && illSm > 0.5f);
+                foreach (var g in r.sweatBits) if (g.activeSelf != sweaty) g.SetActive(sweaty);
+            }
         }
     }
 }

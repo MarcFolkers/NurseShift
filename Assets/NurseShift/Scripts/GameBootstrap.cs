@@ -221,6 +221,8 @@ namespace NurseShift
         {
             var kb = Keyboard.current;
             if (kb == null) return inspect >= 0;
+            if (kb.f6Key.wasPressedThisFrame)
+                CharacterAnimator.DebugIll = CharacterAnimator.DebugIll < 0f ? 0f : CharacterAnimator.DebugIll < 0.4f ? 0.6f : CharacterAnimator.DebugIll < 0.9f ? 1f : -1f;
             if (kb.f9Key.wasPressedThisFrame && inspect >= 0) { inspect = -1; player.controlsCamera = started && !reportShown; }
             bool changed = false;
             if (kb.f8Key.wasPressedThisFrame && started) { inspect++; changed = true; }
