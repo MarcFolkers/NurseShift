@@ -36,7 +36,6 @@ namespace NurseShift
             m.SetColor("_BaseColor", c * 0.4f);
             m.EnableKeyword("_EMISSION");
             m.SetColor("_EmissionColor", c * intensity);
-            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             return m;
         }
 

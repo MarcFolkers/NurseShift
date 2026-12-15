@@ -9,15 +9,15 @@ namespace NurseShift
     /// <summary>The in-game HUD: top bar, patient list, patient chart, team bar and toasts.</summary>
     public class GameUI : MonoBehaviour
     {
-        public ShiftSim sim;
+        [System.NonSerialized] public ShiftSim sim;
         public WardView ward;
         public AudioFx audioFx;
         public CameraRig rig;
         public Canvas canvas;
         public RectTransform root;
 
-        public Patient selectedPatient;
-        public Staff selectedStaff;
+        [System.NonSerialized] public Patient selectedPatient;
+        [System.NonSerialized] public Staff selectedStaff;
 
         // top bar
         TextMeshProUGUI clockText, shiftText, doctorText;

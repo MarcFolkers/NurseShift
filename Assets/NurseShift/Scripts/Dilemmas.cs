@@ -325,7 +325,7 @@ namespace NurseShift
                     d.body += "\n\nThe box for 'incidents' is empty. Mr. Bakker's name is right above it.";
                     d.choices.Add(C("Come clean about the hidden error", "Late. But true.",
                         "You write it all down: the dose, the hour, your decision to hide it. You call the duty manager yourself. It is the hardest sentence you have ever written.",
-                        () => { sim.Integrity(+18); sim.flags.Add("cameClean"); sim.RequestDoctor(sim.P("Bakker"), you); sim.Log("06:40  You reported the hidden medication error yourself.", Palette.Good); }));
+                        () => { sim.Integrity(+18); sim.flags.Add("cameClean"); if (sim.P("Bakker").Active) sim.RequestDoctor(sim.P("Bakker"), you); sim.Log("06:40  You reported the hidden medication error yourself.", Palette.Good); }));
                     d.choices.Add(C("Leave the box empty", "Nobody will know. Probably.",
                         "You leave it empty. The cursor blinks.",
                         () => { sim.Integrity(-10); sim.Log("06:40  You left the medication error out of the handover.", Palette.Critical); }));
@@ -411,7 +411,7 @@ namespace NurseShift
                     title = $"{p.name} is not breathing",
                     body = seenRecently
                         ? $"{p.name} collapses in front of a colleague. No pulse."
-                        : $"Nobody had looked at {p.name} for {Mathf.RoundToInt((sim.minute - p.lastObsMin) / 60f)} hours. Joost finds them grey and still. No pulse.",
+                        : $"Nobody had looked at {p.name} for {Mathf.RoundToInt((sim.minute - p.lastObsMin) / 60f)} hours. Joost finds {(p.female ? "her" : "him")} grey and still. No pulse.",
                     choices =
                     {
                         C("Start CPR, call 2222", "Crash team. Everyone runs.", null, () =>

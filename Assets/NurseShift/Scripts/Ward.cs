@@ -6,7 +6,7 @@ namespace NurseShift
     /// <summary>Builds the 3D night-ward diorama and keeps beds and staff in sync with the simulation.</summary>
     public class WardView : MonoBehaviour
     {
-        public ShiftSim sim;
+        [System.NonSerialized] public ShiftSim sim;
         public readonly List<BedView> beds = new List<BedView>();
         public readonly Dictionary<Staff, NurseView> nurses = new Dictionary<Staff, NurseView>();
         public Transform root;
@@ -295,7 +295,7 @@ namespace NurseShift
 
     public class BedView : MonoBehaviour
     {
-        public Patient patient;
+        [System.NonSerialized] public Patient patient;
         ShiftSim sim;
         Transform chest, head, patientRoot, orb, sheetOver;
         Material screenMat, orbMat, ringMat;
@@ -446,7 +446,7 @@ namespace NurseShift
 
     public class NurseView : MonoBehaviour
     {
-        public Staff staff;
+        [System.NonSerialized] public Staff staff;
         WardView ward;
         Transform body, taskOrb;
         Material orbMat, ringMat;

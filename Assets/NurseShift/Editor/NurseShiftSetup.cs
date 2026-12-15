@@ -54,7 +54,6 @@ namespace NurseShift.EditorTools
             {
                 m.EnableKeyword("_EMISSION");
                 m.SetColor("_EmissionColor", Color.white);
-                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             });
             var unlit = Mat("NS_Unlit", "Universal Render Pipeline/Unlit", m => { });
             var unlitT = Mat("NS_UnlitAdditive", "Universal Render Pipeline/Unlit", MakeAdditive);
