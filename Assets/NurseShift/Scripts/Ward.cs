@@ -182,7 +182,7 @@ namespace NurseShift
             Build.Cyl(st, new Vector3(-1.0f, 1.0f, 0.2f), new Vector3(0.18f, 0.02f, 0.18f), Palette.MetalDark);
             Build.Cyl(st, new Vector3(-1.0f, 1.25f, 0.2f), new Vector3(0.03f, 0.25f, 0.03f), Palette.MetalDark);
             Build.Prim(PrimitiveType.Sphere, st, new Vector3(-1.0f, 1.5f, 0.15f), new Vector3(0.22f, 0.14f, 0.22f), Mats.Glow(Palette.LampWarm, 3f));
-            Build.PointLight(st, new Vector3(-0.6f, 2.0f, -0.6f), Palette.LampWarm, 3.2f, 6.5f, true);
+            Build.PointLight(st, new Vector3(-0.6f, 2.0f, -0.6f), Palette.LampWarm, 3.2f, 6.5f, false);
 
             // plants
             foreach (var px in new[] { -3.3f, 3.3f })

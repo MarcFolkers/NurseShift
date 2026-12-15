@@ -108,7 +108,7 @@ namespace NurseShift
 
         public int bedIndex;
         public Color blanket, skin;
-        public int alertLevelRaised; // highest NEWS alert already shown (0, 5, 7)
+        public bool alertPending;   // new obs scored 5+ and the team has not been prompted yet
 
         public bool Active => !dead && !icu;
 

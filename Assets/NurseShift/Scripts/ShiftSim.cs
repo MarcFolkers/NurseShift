@@ -178,6 +178,7 @@ namespace NurseShift
             p.observedNews = News2.Score(p.observed, p.scale2);
             p.hasObs = true;
             p.lastObsMin = atMinute;
+            p.alertPending = atMinute >= 0f && p.observedNews >= 5;
         }
 
         public void Morale(Staff s, float delta)

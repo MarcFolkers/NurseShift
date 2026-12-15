@@ -154,14 +154,14 @@ namespace NurseShift
 
             var kicker = UIKit.Text(root, "A SERIOUS GAME ABOUT ONE NIGHT ON A HOSPITAL WARD", 16, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             kicker.characterSpacing = 8;
-            kicker.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, 300), new Vector2(900, 30));
+            kicker.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, 330), new Vector2(900, 30));
 
             var title = UIKit.Text(root, "Nurse<color=" + UIKit.Hex(Palette.Accent) + ">Shift</color>", 150, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             title.characterSpacing = -2;
-            title.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(110, 260), new Vector2(1000, 180));
+            title.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(110, 230), new Vector2(1000, 170));
 
             var tag = UIKit.Text(root, "One night. Six patients. Every choice stays with you.", 30, Palette.Text, TextAlignmentOptions.TopLeft);
-            tag.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, 80), new Vector2(900, 44));
+            tag.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, 112), new Vector2(900, 44));
 
             var body = UIKit.Text(root,
                 "It is 23:00 on Ward 4B. You are the nurse in charge until the day team arrives at 07:00.\n\n" +
@@ -171,16 +171,16 @@ namespace NurseShift
                 "<color=" + UIKit.Hex(Palette.Critical) + ">Decide.</color>  Colleagues, families and managers will need answers. There is no perfect one.",
                 19, Palette.A(Palette.Text, 0.85f));
             body.lineSpacing = 12;
-            body.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, 10), new Vector2(820, 330));
+            body.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, -88), new Vector2(820, 300));
 
             var b = UIKit.Btn(root, "Begin the night shift", Palette.Accent, Palette.Panel, 24, () => onStart?.Invoke(), out _);
-            ((RectTransform)b.transform).At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, -380), new Vector2(380, 72));
+            ((RectTransform)b.transform).At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, -300), new Vector2(380, 72));
 
             var foot = UIKit.Text(root, "Early warning scores follow NEWS2 (Royal College of Physicians). Patients and events are fictional.", 13, Palette.TextDim, TextAlignmentOptions.BottomLeft);
             foot.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(120, 24), new Vector2(-40, 60));
 
             StartCoroutine(UIKit.Fade(g, 0, 1, 1.4f, 0.2f));
-            StartCoroutine(UIKit.Slide(title.rectTransform, new Vector2(110, 230), new Vector2(110, 260), 1.4f, 0.3f));
+            StartCoroutine(UIKit.Slide(title.rectTransform, new Vector2(110, 200), new Vector2(110, 230), 1.4f, 0.3f));
             StartCoroutine(UIKit.Pop(b.transform, 0.6f, 1.2f, 0.85f));
         }
 

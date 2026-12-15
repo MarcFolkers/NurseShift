@@ -182,12 +182,13 @@ namespace NurseShift
             cb.gameObject.SetActive(false);
 
             c.newsBg = UIKit.Panel(border.transform, "News", Palette.Stale);
-            c.newsBg.rectTransform.At(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-12, 8), new Vector2(68, 54));
+            c.newsBg.rectTransform.At(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-14, 10), new Vector2(64, 50));
             c.newsBg.raycastTarget = false;
             c.news = UIKit.Text(c.newsBg.transform, "?", 28, Palette.Panel, TextAlignmentOptions.Center, FontStyles.Bold);
             c.news.rectTransform.Fill();
             c.obsAge = UIKit.Text(border.transform, "", 12, Palette.TextDim, TextAlignmentOptions.Center);
-            c.obsAge.rectTransform.At(new Vector2(1, 0), new Vector2(1, 0), new Vector2(-6, 6), new Vector2(80, 20));
+            c.obsAge.rectTransform.At(new Vector2(1, 0), new Vector2(1, 0), new Vector2(-2, 4), new Vector2(120, 18));
+            c.obsAge.textWrappingMode = TextWrappingModes.NoWrap;
 
             var click = border.gameObject.AddComponent<Clickable>();
             click.onClick = () => { Select(p); audioFx.Play("click"); };
@@ -407,7 +408,7 @@ namespace NurseShift
         {
             if (minutes < 1) return "just now";
             int m = Mathf.RoundToInt(minutes);
-            return m < 60 ? $"{m}m ago" : $"{m / 60}h {m % 60:00}m ago";
+            return m < 60 ? $"{m}m ago" : $"{m / 60}h{m % 60:00} ago";
         }
 
         public void Refresh()

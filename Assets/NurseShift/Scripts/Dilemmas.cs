@@ -371,7 +371,7 @@ namespace NurseShift
             var you = sim.Charge;
 
             // NEWS 5+ : urgent review
-            Add("news5-" + p.id, () => p.Active && p.hasObs && p.observedNews >= 5 && p.observedNews < 7 && !p.doctorRequested && !p.dnacpr && sim.minute - p.lastObsMin < 1f, () => new Dilemma
+            Add("news5-" + p.id, () => p.Active && p.hasObs && p.alertPending && p.observedNews >= 5 && p.observedNews < 7 && !p.doctorRequested && !p.dnacpr, () => { p.alertPending = false; return new Dilemma
             {
                 speaker = "Early warning score", tint = Palette.High, focus = p,
                 title = $"NEWS {p.observedNews}: {p.name}",
@@ -382,10 +382,10 @@ namespace NurseShift
                     C("Repeat the obs in 30 minutes first", "Maybe it's a blip. The doctor is so busy.", "You make a note to check again. The clock keeps moving.",
                         () => { sim.flags.Add("delayed" + p.id); sim.Log($"{sim.Now}  NEWS {p.observedNews} for {p.name}: you decided to wait and recheck.", Palette.Warn); }),
                 }
-            });
+            }; });
 
             // NEWS 7+ : emergency
-            Add("news7-" + p.id, () => p.Active && p.hasObs && p.observedNews >= 7 && !p.rapidResponse && !p.treated && !p.dnacpr && sim.minute - p.lastObsMin < 1f, () => new Dilemma
+            Add("news7-" + p.id, () => p.Active && p.hasObs && p.alertPending && p.observedNews >= 7 && !p.rapidResponse && !p.treated && !p.dnacpr, () => { p.alertPending = false; return new Dilemma
             {
                 speaker = "Early warning score", tint = Palette.Critical, focus = p,
                 title = $"NEWS {p.observedNews}: {p.name}",
@@ -397,7 +397,7 @@ namespace NurseShift
                     C("Call Dr. Kemal instead", "He knows the ward. He's slower.", "Dr. Kemal says he'll come as soon as he can.",
                         () => { if (!p.doctorRequested) sim.RequestDoctor(p, you); sim.Log($"{sim.Now}  NEWS {p.observedNews} for {p.name}: you called the ward doctor instead of the rapid response team.", Palette.Warn); }),
                 }
-            });
+            }; });
 
             // Cardiac arrest (full escalation)
             Add("arrest-" + p.id, () => p.inArrest && !p.dnacpr, () =>
