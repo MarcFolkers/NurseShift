@@ -11,7 +11,7 @@ namespace NurseShift
     public static class UIKit
     {
         public static TMP_FontAsset Font;
-        public static Sprite Rounded, RoundedSmall, Circle, Glow, GradientSprite;
+        public static Sprite Rounded, RoundedSmall, Circle, Glow, GradientSprite, HGradientSprite;
 
         public static void Init(TMP_FontAsset font)
         {
@@ -21,6 +21,7 @@ namespace NurseShift
             Circle = MakeRounded(64, 32);
             Glow = MakeGlow(64);
             GradientSprite = MakeGradient();
+            HGradientSprite = MakeHGradient();
         }
 
         static Sprite MakeRounded(int n, float r)
@@ -65,6 +66,18 @@ namespace NurseShift
             t.SetPixels(px);
             t.Apply();
             return Sprite.Create(t, new Rect(0, 0, 4, 64), new Vector2(0.5f, 0.5f));
+        }
+
+        static Sprite MakeHGradient()
+        {
+            var t = new Texture2D(64, 4, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[64 * 4];
+            for (int y = 0; y < 4; y++)
+            for (int x = 0; x < 64; x++)
+                px[y * 64 + x] = new Color(1, 1, 1, Mathf.SmoothStep(1f, 0f, x / 63f));
+            t.SetPixels(px);
+            t.Apply();
+            return Sprite.Create(t, new Rect(0, 0, 64, 4), new Vector2(0.5f, 0.5f));
         }
 
         public static bool PointerOverUI()

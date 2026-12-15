@@ -140,14 +140,9 @@ namespace NurseShift
         {
             root = UIKit.Node("Title", canvas).Fill();
             var g = root.gameObject.AddComponent<CanvasGroup>();
-            var shade = UIKit.Panel(root, "Shade", Palette.A(Palette.Black, 0.85f), UIKit.GradientSprite);
+            var shade = UIKit.Panel(root, "Shade", Palette.A(Palette.Black, 0.9f), UIKit.HGradientSprite);
             shade.type = Image.Type.Simple;
-            shade.rectTransform.Place(new Vector2(0, 0), new Vector2(0.62f, 1), Vector2.zero, Vector2.zero);
-            shade.rectTransform.localEulerAngles = new Vector3(0, 0, -90);
-            // rotate a vertical gradient into a left-to-right fade
-            shade.rectTransform.anchorMin = new Vector2(0.31f, 0.5f);
-            shade.rectTransform.anchorMax = new Vector2(0.31f, 0.5f);
-            shade.rectTransform.sizeDelta = new Vector2(1400, 1300);
+            shade.rectTransform.Place(new Vector2(0, 0), new Vector2(0.7f, 1), Vector2.zero, Vector2.zero);
             var bottom = UIKit.Panel(root, "Bottom", Palette.A(Palette.Black, 0.6f), UIKit.GradientSprite);
             bottom.type = Image.Type.Simple;
             bottom.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0.35f), Vector2.zero, Vector2.zero);

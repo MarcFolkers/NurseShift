@@ -103,7 +103,7 @@ namespace NurseShift
             shiftText.rectTransform.At(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -66), new Vector2(300, 20));
 
             doctorText = UIKit.Text(bar.transform, "", 15, Palette.TextDim, TextAlignmentOptions.Right);
-            doctorText.rectTransform.Place(new Vector2(1, 0), new Vector2(1, 1), new Vector2(-760, 10), new Vector2(-320, -10));
+            doctorText.rectTransform.Place(new Vector2(1, 0), new Vector2(1, 1), new Vector2(-480, 10), new Vector2(-26, -10));
             doctorText.alignment = TextAlignmentOptions.MidlineRight;
 
             float[] speeds = { 0f, 1f, 2f, 4f };
@@ -112,7 +112,7 @@ namespace NurseShift
             {
                 float sp = speeds[i];
                 var b = UIKit.Btn(bar.transform, labels[i], Palette.PanelRaised, Palette.Text, 18, () => SetSpeed(sp), out _);
-                ((RectTransform)b.transform).At(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-24 - (3 - i) * 66, 0), new Vector2(58, 46));
+                ((RectTransform)b.transform).At(new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(190 + i * 64, 4), new Vector2(56, 44));
                 speedButtons.Add((b.GetComponent<Image>(), sp));
             }
         }
@@ -392,6 +392,12 @@ namespace NurseShift
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb != null && kb.spaceKey.wasPressedThisFrame && !sim.modalOpen && !sim.ended && hudGroup.interactable)
                 SetSpeed(sim.paused ? Mathf.Max(1f, sim.speed) : 0f);
+            if (kb != null && !sim.modalOpen && !sim.ended && hudGroup.interactable)
+            {
+                if (kb.digit1Key.wasPressedThisFrame) SetSpeed(1f);
+                if (kb.digit2Key.wasPressedThisFrame) SetSpeed(2f);
+                if (kb.digit3Key.wasPressedThisFrame) SetSpeed(4f);
+            }
             if (mouse == null || rig.cam == null || sim.modalOpen || !hudGroup.interactable) return;
 
             BedView hit = null;
@@ -417,7 +423,7 @@ namespace NurseShift
             clockText.text = sim.Now;
             UIKit.SetBar(shiftFill, sim.minute / ShiftSim.ShiftLength);
             float left = ShiftSim.ShiftLength - sim.minute;
-            shiftText.text = sim.paused ? "PAUSED  -  press space" : $"{Mathf.FloorToInt(left / 60)}h {Mathf.FloorToInt(left % 60):00}m until the day team arrives";
+            shiftText.text = sim.paused ? "PAUSED  -  space to resume, 1 / 2 / 3 for speed" : $"{Mathf.FloorToInt(left / 60)}h {Mathf.FloorToInt(left % 60):00}m until the day team arrives";
             int waiting = sim.patients.Count(p => p.doctorRequested && !p.planPrescribed && p.Active);
             doctorText.text = $"Dr. Kemal (on call for 9 wards)\n<color={UIKit.Hex(waiting > 0 ? Palette.Warn : Palette.Good)}>{(waiting > 0 ? waiting + " review(s) pending" : "available by phone")}</color>";
             foreach (var (img, sp) in speedButtons)
