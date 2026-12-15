@@ -38,7 +38,7 @@ namespace NurseShift
 
             var card = UIKit.Card(root, "Card", Palette.A(Palette.Panel, 0.97f), Palette.A(d.tint, 0.55f));
             var outer = (RectTransform)card.transform.parent.parent;
-            outer.At(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(900, 640));
+            outer.At(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1000, 730));
             var t = card.transform;
 
             // header band
@@ -55,11 +55,21 @@ namespace NurseShift
             var title = UIKit.Text(t, d.title, 38, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             title.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(40, -128), new Vector2(-40, -76));
 
-            var body = UIKit.Text(t, d.body, 20, Palette.A(Palette.Text, 0.88f));
+            var body = UIKit.Text(t, d.body, 22, Palette.A(Palette.Text, 0.9f));
             body.lineSpacing = 8;
-            body.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(40, -330), new Vector2(-40, -138));
+            body.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(40, -425), new Vector2(-40, -138));
+            body.maxVisibleCharacters = 0;
+            typing = body;
+            typed = 0f;
 
             var choiceRoot = UIKit.Node("Choices", t).Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(32, 28), new Vector2(-32, 292));
+            choiceGroup = choiceRoot.gameObject.AddComponent<CanvasGroup>();
+            choiceGroup.alpha = 0f;
+            choiceGroup.interactable = false;
+            choiceGroup.blocksRaycasts = false;
+            unlockAt = -1f;
+            current = d;
+            choiceList.Clear();
             var vl = choiceRoot.gameObject.AddComponent<VerticalLayoutGroup>();
             vl.spacing = 10; vl.childControlHeight = true; vl.childControlWidth = true; vl.childForceExpandHeight = false; vl.childAlignment = TextAnchor.LowerCenter;
 
@@ -68,20 +78,20 @@ namespace NurseShift
             {
                 if (c.available != null && !c.available()) continue;
                 var choice = c;
-                var b = UIKit.Btn(choiceRoot, "", Palette.PanelRaised, Palette.Text, 19, () => Choose(d, choice, outer), out var label);
+                var b = UIKit.Btn(choiceRoot, "", Palette.PanelRaised, Palette.Text, 20, () => Choose(d, choice, outer), out var label);
+                choiceList.Add(() => Choose(d, choice, outer));
                 var img = b.GetComponent<Image>();
                 img.color = Palette.PanelRaised;
                 b.gameObject.AddComponent<LayoutElement>().preferredHeight = 82;
                 var key = UIKit.Panel(b.transform, "Key", Palette.A(d.tint, 0.9f), UIKit.Circle);
                 key.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(18, 0), new Vector2(34, 34));
-                var kt = UIKit.Text(key.transform, ((char)('A' + i)).ToString(), 16, Palette.Panel, TextAlignmentOptions.Center, FontStyles.Bold);
+                var kt = UIKit.Text(key.transform, (i + 1).ToString(), 16, Palette.Panel, TextAlignmentOptions.Center, FontStyles.Bold);
                 kt.rectTransform.Fill();
                 label.text = choice.label;
                 label.alignment = TextAlignmentOptions.TopLeft;
                 label.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(70, 12), new Vector2(-20, -14));
-                var hint = UIKit.Text(b.transform, choice.hint, 15, Palette.TextDim, TextAlignmentOptions.BottomLeft);
+                var hint = UIKit.Text(b.transform, choice.hint, 16, Palette.TextDim, TextAlignmentOptions.BottomLeft);
                 hint.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(70, 12), new Vector2(-20, -14));
-                StartCoroutine(UIKit.Pop(b.transform, 0.35f, 0.25f + i * 0.08f, 0.9f));
                 i++;
             }
 
@@ -89,8 +99,59 @@ namespace NurseShift
             StartCoroutine(UIKit.Slide(outer, new Vector2(0, -40), Vector2.zero, 0.45f));
         }
 
+        // typewriter: 60 characters per second, choices unlock 0.6 s after the text is complete
+        TextMeshProUGUI typing;
+        float typed, unlockAt;
+        CanvasGroup choiceGroup;
+        Dilemma current;
+        readonly List<Action> choiceList = new List<Action>();
+        Action continueAction;
+
+        void Update()
+        {
+            if (!Open) return;
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            bool skip = (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame)) || (mouse != null && mouse.leftButton.wasPressedThisFrame && choiceGroup != null && !choiceGroup.interactable);
+            if (typing != null)
+            {
+                int total = typing.textInfo != null ? typing.textInfo.characterCount : typing.text.Length;
+                if (total == 0) total = typing.text.Length;
+                typed += Time.unscaledDeltaTime * 75f;
+                if (skip) typed = total;
+                typing.maxVisibleCharacters = Mathf.Min(total, Mathf.FloorToInt(typed));
+                if (typed >= total)
+                {
+                    typing.maxVisibleCharacters = 99999;
+                    typing = null;
+                    unlockAt = Time.unscaledTime + (skip ? 0.25f : 0.6f);
+                }
+                return;
+            }
+            if (choiceGroup != null && !choiceGroup.interactable && unlockAt > 0 && Time.unscaledTime >= unlockAt)
+            {
+                choiceGroup.interactable = true;
+                choiceGroup.blocksRaycasts = true;
+                StartCoroutine(UIKit.Fade(choiceGroup, 0, 1, 0.3f));
+                for (int k = 0; k < choiceGroup.transform.childCount; k++)
+                    StartCoroutine(UIKit.Pop(choiceGroup.transform.GetChild(k), 0.3f, k * 0.06f, 0.94f));
+            }
+            if (kb == null) return;
+            if (choiceGroup != null && choiceGroup.interactable)
+            {
+                for (int k = 0; k < choiceList.Count && k < 4; k++)
+                    if (kb[UnityEngine.InputSystem.Key.Digit1 + k].wasPressedThisFrame) { var a = choiceList[k]; choiceList.Clear(); a(); return; }
+            }
+            if (continueAction != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame))
+            {
+                var a = continueAction; continueAction = null; a();
+            }
+        }
+
         void Choose(Dilemma d, Choice c, RectTransform outer)
         {
+            choiceList.Clear();
+            choiceGroup = null;
             audioFx.Play("choose");
             c.apply?.Invoke();
             if (string.IsNullOrEmpty(c.outcome)) { Close(); return; }
@@ -116,12 +177,23 @@ namespace NurseShift
             StartCoroutine(UIKit.Fade(g, 0, 1, 0.8f, 0.1f));
 
             var b = UIKit.Btn(face, "Continue the shift", Palette.Accent, Palette.Panel, 20, Close, out _);
+            continueReadyAt = Time.unscaledTime + 0.8f;
+            StartCoroutine(EnableContinue());
             ((RectTransform)b.transform).At(new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 36), new Vector2(320, 60));
             StartCoroutine(UIKit.Pop(b.transform, 0.35f, 0.5f, 0.8f));
         }
 
+        float continueReadyAt;
+        System.Collections.IEnumerator EnableContinue()
+        {
+            while (Time.unscaledTime < continueReadyAt) yield return null;
+            if (Open) continueAction = Close;
+        }
+
         void Close()
         {
+            continueAction = null;
+            typing = null;
             audioFx.Play("click");
             if (root) Destroy(root.gameObject);
             root = null;

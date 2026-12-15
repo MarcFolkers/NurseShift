@@ -22,7 +22,6 @@ namespace NurseShift
         // top bar
         TextMeshProUGUI clockText, shiftText, doctorText;
         Image shiftFill;
-        readonly List<(Image img, float speed)> speedButtons = new List<(Image, float)>();
 
         // patient list
         RectTransform listContent;
@@ -69,7 +68,7 @@ namespace NurseShift
             BuildPatientList();
             BuildDetail();
             BuildStaffRow();
-            toastRoot = UIKit.Node("Toasts", root).At(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -104), new Vector2(620, 400));
+            toastRoot = UIKit.Node("Toasts", canvas.transform).At(new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -116), new Vector2(620, 400));
             var vl = toastRoot.gameObject.AddComponent<VerticalLayoutGroup>();
             vl.spacing = 8; vl.childAlignment = TextAnchor.UpperCenter; vl.childControlHeight = false; vl.childControlWidth = false; vl.childForceExpandHeight = false;
 
@@ -79,7 +78,7 @@ namespace NurseShift
             sim.StaffAdded += AddStaffCard;
             sim.Toast += ShowToast;
             Select(sim.patients[0]);
-            selectedStaff = sim.staff[0];
+            selectedStaff = sim.staff[1];
         }
 
         // ================================================================== TOP BAR
@@ -106,23 +105,14 @@ namespace NurseShift
             doctorText.rectTransform.Place(new Vector2(1, 0), new Vector2(1, 1), new Vector2(-480, 10), new Vector2(-26, -10));
             doctorText.alignment = TextAlignmentOptions.MidlineRight;
 
-            float[] speeds = { 0f, 1f, 2f, 4f };
-            string[] labels = { "II", "1x", "2x", "4x" };
-            for (int i = 0; i < speeds.Length; i++)
-            {
-                float sp = speeds[i];
-                var b = UIKit.Btn(bar.transform, labels[i], Palette.PanelRaised, Palette.Text, 18, () => SetSpeed(sp), out _);
-                ((RectTransform)b.transform).At(new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(190 + i * 64, 4), new Vector2(56, 44));
-                speedButtons.Add((b.GetComponent<Image>(), sp));
-            }
+            var back = UIKit.Btn(bar.transform, "Back to the ward  (Tab)", Palette.Accent, Palette.Panel, 17, () => onClose?.Invoke(), out _);
+            ((RectTransform)back.transform).At(new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(170, 4), new Vector2(250, 48));
+            var wait = UIKit.Btn(bar.transform, "Wait 15 min", Palette.PanelRaised, Palette.Text, 17, () => onWait?.Invoke(), out _);
+            ((RectTransform)wait.transform).At(new Vector2(0.5f, 0.5f), new Vector2(1, 0.5f), new Vector2(-170, 4), new Vector2(170, 48));
         }
 
-        public void SetSpeed(float sp)
-        {
-            if (sp <= 0f) sim.paused = true;
-            else { sim.paused = false; sim.speed = sp; }
-            audioFx.Play("click");
-        }
+        public System.Action onClose, onWait;
+        public bool boardOpen;
 
         // ================================================================== PATIENT LIST
 
@@ -203,7 +193,7 @@ namespace NurseShift
             selectedPatient = p;
             foreach (var b in ward.beds) b.selected = b.patient == p;
             var bv = ward.BedOf(p);
-            if (bv) { rig.focus = bv.FocusPoint; rig.hasFocus = true; }
+            // (camera focus is handled by the player now)
             if (detail) StartCoroutine(UIKit.Pop(detail, 0.25f, 0, 0.97f));
             Refresh();
         }
@@ -293,11 +283,12 @@ namespace NurseShift
         {
             if (selectedPatient == null) return;
             var s = selectedStaff;
-            if (s == null || !s.Available || !s.CanDo(k))
+            if (s == null || s.role == Role.Charge || !s.Available || !s.CanDo(k))
             {
-                // pick the best free person automatically
-                var auto = sim.staff.Where(x => x.Available && x.CanDo(k)).OrderBy(x => x.role == Role.Charge ? 1 : 0).ThenBy(x => x.fatigue).FirstOrDefault();
-                if (auto != null) s = auto;
+                // pick the best free colleague automatically (you do your own tasks at the bedside)
+                var auto = sim.staff.Where(x => x.role != Role.Charge && x.Available && x.CanDo(k)).OrderBy(x => x.fatigue).FirstOrDefault();
+                if (auto == null) { sim.Say("Nobody is free. Do it yourself at the bedside, or wait.", Palette.TextDim); audioFx.Play("deny"); return; }
+                s = auto;
             }
             if (sim.Assign(s, selectedPatient, k))
             {
@@ -390,15 +381,7 @@ namespace NurseShift
         {
             var mouse = UnityEngine.InputSystem.Mouse.current;
             var kb = UnityEngine.InputSystem.Keyboard.current;
-            if (kb != null && kb.spaceKey.wasPressedThisFrame && !sim.modalOpen && !sim.ended && hudGroup.interactable)
-                SetSpeed(sim.paused ? Mathf.Max(1f, sim.speed) : 0f);
-            if (kb != null && !sim.modalOpen && !sim.ended && hudGroup.interactable)
-            {
-                if (kb.digit1Key.wasPressedThisFrame) SetSpeed(1f);
-                if (kb.digit2Key.wasPressedThisFrame) SetSpeed(2f);
-                if (kb.digit3Key.wasPressedThisFrame) SetSpeed(4f);
-            }
-            if (mouse == null || rig.cam == null || sim.modalOpen || !hudGroup.interactable) return;
+            if (!boardOpen || mouse == null || rig == null || rig.cam == null || sim.modalOpen || !hudGroup.interactable) return;
 
             BedView hit = null;
             if (!UIKit.PointerOverUI())
@@ -423,16 +406,9 @@ namespace NurseShift
             clockText.text = sim.Now;
             UIKit.SetBar(shiftFill, sim.minute / ShiftSim.ShiftLength);
             float left = ShiftSim.ShiftLength - sim.minute;
-            shiftText.text = sim.paused ? "PAUSED  -  space to resume, 1 / 2 / 3 for speed" : $"{Mathf.FloorToInt(left / 60)}h {Mathf.FloorToInt(left % 60):00}m until the day team arrives";
+            shiftText.text = $"{Mathf.FloorToInt(left / 60)}h {Mathf.FloorToInt(left % 60):00}m until the day team  -  time stands still while the board is open";
             int waiting = sim.patients.Count(p => p.doctorRequested && !p.planPrescribed && p.Active);
             doctorText.text = $"Dr. Kemal (on call for 9 wards)\n<color={UIKit.Hex(waiting > 0 ? Palette.Warn : Palette.Good)}>{(waiting > 0 ? waiting + " review(s) pending" : "available by phone")}</color>";
-            foreach (var (img, sp) in speedButtons)
-            {
-                bool on = sp <= 0 ? sim.paused : (!sim.paused && Mathf.Approximately(sim.speed, sp));
-                img.color = on ? Palette.Accent : Palette.PanelRaised;
-                var txt = img.GetComponentInChildren<TextMeshProUGUI>();
-                if (txt) txt.color = on ? Palette.Panel : Palette.Text;
-            }
 
             foreach (var kv in cards) RefreshCard(kv.Key, kv.Value);
             foreach (var kv in staffCards) RefreshStaff(kv.Key, kv.Value);
@@ -545,16 +521,16 @@ namespace NurseShift
             dStatus.text = st;
             dStatus.color = Palette.Cyan;
 
-            var who = selectedStaff != null && selectedStaff.Available ? selectedStaff : null;
+            var who = selectedStaff != null && selectedStaff.Available && selectedStaff.role != Role.Charge ? selectedStaff : null;
             dAssign.text = who != null ? $"Assign to <color={UIKit.Hex(Palette.Accent)}><b>{who.name}</b></color> (or pick someone below)" : "Pick a free team member below, or I'll choose one";
 
             foreach (var kv in actionButtons)
             {
                 var k = kv.Key;
                 var (b, label, sub) = kv.Value;
-                var anyone = sim.staff.FirstOrDefault(x => x.Available && x.CanDo(k));
-                var tester = who != null && who.CanDo(k) ? who : anyone;
-                string why = tester == null ? "Everyone is busy" : sim.CanAssign(tester, p, k);
+                var anyone = sim.staff.Where(x => x.role != Role.Charge && x.Available && x.CanDo(k)).OrderBy(x => x.fatigue).FirstOrDefault();
+                var tester = who != null && who.role != Role.Charge && who.CanDo(k) ? who : anyone;
+                string why = tester == null ? "No colleague free - do it yourself" : sim.CanAssign(tester, p, k);
                 b.interactable = why == null;
                 float dur = tester != null ? tester.DurationFor(ShiftSim.BaseMinutes(k)) : ShiftSim.BaseMinutes(k);
                 sub.text = why ?? $"{Mathf.RoundToInt(dur)} min  -  {(tester != null ? tester.name : "")}";

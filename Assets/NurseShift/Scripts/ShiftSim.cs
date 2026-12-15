@@ -12,7 +12,7 @@ namespace NurseShift
         public const int StartHour = 23;
 
         public float minute;
-        public float speed = 1f;          // game minutes per real second
+        public float speed = 1f / 3f;     // game minutes per real second (1 minute every 3 seconds)
         public bool paused = true;
         public bool ended;
         public bool modalOpen;
@@ -246,6 +246,27 @@ namespace NurseShift
             if (k == TaskKind.Escalate && p.planPrescribed) return "The doctor has already reviewed this patient";
             if (staff.Any(o => o.task != null && o.task.patient == p && o.task.kind == k)) return "Someone is already doing that";
             return null;
+        }
+
+        public static float PersonalMinutes(TaskKind k)
+        {
+            switch (k)
+            {
+                case TaskKind.Observe: return 6f;
+                case TaskKind.Comfort: return 8f;
+                case TaskKind.Escalate: return 4f;
+                case TaskKind.Treat: return 12f;
+                case TaskKind.Sitter: return 15f;
+                default: return 5f;
+            }
+        }
+
+        /// <summary>The charge nurse does it herself: quicker and more accurate, but she is away from everything else.</summary>
+        public bool DoPersonally(Patient p, TaskKind k)
+        {
+            if (!Assign(Charge, p, k)) return false;
+            Charge.task.end = minute + PersonalMinutes(k) * (1f + Charge.fatigue * 0.3f);
+            return true;
         }
 
         public bool Assign(Staff s, Patient p, TaskKind k)

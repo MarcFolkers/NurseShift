@@ -1,6 +1,9 @@
+using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
@@ -9,8 +12,8 @@ using UnityEngine.UI;
 namespace NurseShift
 {
     /// <summary>
-    /// The only component in the scene. Builds the camera, post-processing, ward, UI and audio
-    /// at runtime, then runs the shift: title -> handover -> night -> morning report.
+    /// The only component in the scene. Builds the walkable ward, the player, UI and audio at runtime,
+    /// then runs the shift: title -> handover -> night (walk, work, decide) -> morning report.
     /// </summary>
     public class GameBootstrap : MonoBehaviour
     {
@@ -27,18 +30,32 @@ namespace NurseShift
         ShiftSim sim;
         Dilemmas dilemmas;
         WardView ward;
-        GameUI hud;
+        GameUI board;
+        WalkHud walk;
+        ActionMenu menu;
+        PauseMenu pause;
         DilemmaModal modal;
         TitleScreen title;
         ReportScreen report;
         AudioFx audioFx;
         CameraRig rig;
+        Camera cam;
+        PlayerController player;
         Canvas canvas;
         bool started, reportShown;
-        float dilemmaCooldown;
+        float dilemmaCooldown, bellTimer;
+        float waitUntil = -1f;
+        Patient obsResultFor;
+        float lastTea = -999f;
+
+        public static GameBootstrap Instance { get; private set; }
+        public ShiftSim Sim => sim;
+        public WardView Ward => ward;
+        public PlayerController Player => player;
 
         void Awake()
         {
+            Instance = this;
             Application.targetFrameRate = 60;
             Mats.Init(litMaterial, litEmissiveMaterial, unlitMaterial, unlitTransparentMaterial, particleMaterial);
             UIKit.Init(font);
@@ -61,18 +78,37 @@ namespace NurseShift
             ward.transform.SetParent(transform, false);
             ward.Init(sim);
 
-            BuildCanvas();
-            hud = canvas.gameObject.AddComponent<GameUI>();
-            hud.Init(sim, ward, audioFx, rig, canvas);
-            hud.hudGroup.alpha = 0f;
-            hud.hudGroup.interactable = false;
-            hud.hudGroup.blocksRaycasts = false;
+            var pgo = new GameObject("Player (charge nurse)");
+            pgo.transform.SetParent(transform, false);
+            pgo.transform.position = WardLayout.Spawn;
+            pgo.AddComponent<CharacterController>();
+            player = pgo.AddComponent<PlayerController>();
+            player.Init(cam, sim.Charge);
+            player.Teleport(WardLayout.Spawn, 180f);
+            player.inputLocked = true;
 
+            BuildCanvas();
+            walk = canvas.gameObject.AddComponent<WalkHud>();
+            walk.Init(sim, canvas.transform);
+            walk.group.alpha = 0f;
+
+            board = canvas.gameObject.AddComponent<GameUI>();
+            board.Init(sim, ward, audioFx, rig, canvas);
+            board.onClose = CloseBoard;
+            board.onWait = () => { CloseBoard(); StartWait(15f); };
+            SetBoard(false);
+
+            menu = canvas.gameObject.AddComponent<ActionMenu>();
+            menu.Init(audioFx);
+            pause = canvas.gameObject.AddComponent<PauseMenu>();
             modal = canvas.gameObject.AddComponent<DilemmaModal>();
             modal.Init(sim, audioFx);
             report = canvas.gameObject.AddComponent<ReportScreen>();
             title = canvas.gameObject.AddComponent<TitleScreen>();
             title.Show(canvas.transform, BeginShift);
+
+            sim.Toast += (msg, c) => { if (waitUntil > 0 && (c == Palette.Critical || c == Palette.Accent || c == Palette.High)) StopWait(); };
+            WorldInteractions.Create(this, ward, sim);
         }
 
         void BuildCamera()
@@ -80,12 +116,12 @@ namespace NurseShift
             var go = new GameObject("Main Camera");
             go.tag = "MainCamera";
             go.transform.SetParent(transform, false);
-            var cam = go.AddComponent<Camera>();
+            cam = go.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Palette.Night;
-            cam.fieldOfView = 30f;
-            cam.nearClipPlane = 0.3f;
-            cam.farClipPlane = 150f;
+            cam.fieldOfView = 62f;
+            cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = 80f;
             cam.allowHDR = true;
             go.AddComponent<AudioListener>();
             var data = cam.GetUniversalAdditionalCameraData();
@@ -107,31 +143,31 @@ namespace NurseShift
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
 
             var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(0.8f);
-            bloom.intensity.Override(1.15f);
-            bloom.scatter.Override(0.75f);
+            bloom.threshold.Override(0.85f);
+            bloom.intensity.Override(0.9f);
+            bloom.scatter.Override(0.7f);
             bloom.tint.Override(Color.Lerp(Color.white, Palette.Moon, 0.3f));
 
             var tone = profile.Add<Tonemapping>(true);
             tone.mode.Override(TonemappingMode.ACES);
 
             var color = profile.Add<ColorAdjustments>(true);
-            color.postExposure.Override(0.45f);
-            color.contrast.Override(14f);
-            color.saturation.Override(10f);
+            color.postExposure.Override(0.55f);
+            color.contrast.Override(12f);
+            color.saturation.Override(8f);
 
             var lift = profile.Add<LiftGammaGain>(true);
             lift.lift.Override(new Vector4(0.96f, 0.98f, 1.06f, 0f));
             lift.gain.Override(new Vector4(1.04f, 1.0f, 0.97f, 0f));
 
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.34f);
+            vignette.intensity.Override(0.3f);
             vignette.smoothness.Override(0.5f);
             vignette.color.Override(Palette.Black);
 
             var grain = profile.Add<FilmGrain>(true);
             grain.type.Override(FilmGrainLookup.Thin1);
-            grain.intensity.Override(0.18f);
+            grain.intensity.Override(0.15f);
 
             vol.sharedProfile = profile;
         }
@@ -160,28 +196,92 @@ namespace NurseShift
             go.AddComponent<GraphicRaycaster>();
         }
 
-        // ------------------------------------------------------------------ flow
+        // ================================================================== flow
 
         void BeginShift()
         {
             if (started) return;
             started = true;
             audioFx.Play("choose");
-            audioFx.SetMusic(0.22f);
+            audioFx.SetMusic(0.16f);
             title.Hide();
             rig.attract = false;
-            hud.hudGroup.interactable = true;
-            hud.hudGroup.blocksRaycasts = true;
-            StartCoroutine(UIKit.Fade(hud.hudGroup, 0, 1, 1.0f, 0.4f));
-            dilemmaCooldown = 1.2f;
+            player.controlsCamera = true;
+            player.yaw = 180f; player.pitch = 12f;
+            StartCoroutine(UIKit.Fade(walk.group, 0, 1, 1.0f, 0.4f));
+            dilemmaCooldown = 1.0f;
         }
+
+        public bool UiOpen => !started || reportShown || modal.Open || menu.Open || pause.Open || board.boardOpen;
+        bool Working => sim.Charge.task != null;
 
         void Update()
         {
-            if (!started) return;
-            sim.Tick(Time.deltaTime);
+            if (!started) { sim.paused = true; return; }
 
-            if (!modal.Open && !reportShown)
+            // ---- time: 1 game minute per 3 s, frozen while you read, fast while you work or wait
+            bool ui = UiOpen;
+            if (ui) sim.paused = true;
+            else
+            {
+                sim.paused = false;
+                if (Working) sim.speed = 3f;
+                else if (waitUntil > 0) sim.speed = 5f;
+                else sim.speed = 1f / 3f;
+            }
+            sim.Tick(Time.deltaTime);
+            if (waitUntil > 0 && sim.minute >= waitUntil) StopWait();
+
+            // ---- player and cursor
+            player.inputLocked = ui || Working || waitUntil > 0;
+            bool wantLock = !ui && !reportShown;
+            Cursor.lockState = wantLock ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !wantLock;
+
+            if (Working)
+            {
+                var t = sim.Charge.task;
+                float prog = Mathf.Clamp01((sim.minute - t.start) / Mathf.Max(0.1f, t.end - t.start));
+                walk.SetTask(t.label.Replace(" - ", "  ·  "), prog);
+                walk.stateText = "TIME PASSES WHILE YOU WORK";
+                if (t.patient != null) { var b = ward.BedOf(t.patient); if (b) player.LookAtPoint(b.FocusPoint); }
+            }
+            else
+            {
+                walk.SetTask(waitUntil > 0 ? $"Waiting at the station  ·  until {ShiftSim.Clock(waitUntil)}" : null, waitUntil > 0 ? 1f - (waitUntil - sim.minute) / 15f : 0f);
+                walk.stateText = waitUntil > 0 ? "WAITING  -  ESC TO STOP" : "";
+                player.ClearLookAt();
+                if (obsResultFor != null && !ui) { var p = obsResultFor; obsResultFor = null; ShowObsResult(p); }
+            }
+
+            // ---- interaction prompt and keys
+            var kb = Keyboard.current;
+            var f = !ui && !Working && waitUntil <= 0 ? player.focus : null;
+            walk.SetPrompt(f != null ? $"<color={UIKit.Hex(Palette.Accent)}><b>E</b></color>   {f.Prompt}" : null);
+            walk.group.alpha = Mathf.MoveTowards(walk.group.alpha, board.boardOpen || reportShown ? 0f : 1f, Time.deltaTime * 4f);
+            if (kb != null && !reportShown)
+            {
+                if (f != null && kb.eKey.wasPressedThisFrame) { audioFx.Play("click"); f.Use(); }
+                if (kb.tabKey.wasPressedThisFrame && !modal.Open && !menu.Open && !pause.Open && !Working) { if (board.boardOpen) CloseBoard(); else OpenBoard(null); }
+                if (kb.escapeKey.wasPressedThisFrame && ActionMenu.closedFrame != Time.frameCount)
+                {
+                    if (waitUntil > 0) StopWait();
+                    else if (board.boardOpen) CloseBoard();
+                    else if (pause.Open) pause.Close();
+                    else if (!modal.Open && !menu.Open) { audioFx.Play("open"); pause.Show(canvas.transform, null, Restart, Quit); }
+                }
+            }
+
+            // ---- call bells keep chiming until someone answers
+            bellTimer -= Time.deltaTime;
+            if (bellTimer <= 0f && !ui)
+            {
+                bellTimer = 9f;
+                if (sim.patients.Any(p => p.Active && p.callBell)) audioFx.Play("bell");
+            }
+
+            // ---- dilemmas
+            if (!modal.Open && !menu.Open && !pause.Open && !board.boardOpen && !reportShown)
             {
                 dilemmaCooldown -= Time.deltaTime;
                 if (dilemmaCooldown <= 0f)
@@ -189,14 +289,13 @@ namespace NurseShift
                     var d = dilemmas.Next();
                     if (d != null)
                     {
-                        bool firstOfNight = d.id == "handover";
-                        hud.hudGroup.interactable = false;
-                        if (d.focus != null) hud.Select(d.focus);
+                        StopWait();
+                        bool first = d.id == "handover";
+                        if (d.focus != null) board.Select(d.focus);
                         modal.Show(d, canvas.transform, () =>
                         {
-                            hud.hudGroup.interactable = true;
-                            dilemmaCooldown = 0.6f;
-                            if (firstOfNight) { sim.paused = false; sim.speed = 1f; }
+                            dilemmaCooldown = 1.5f;
+                            if (first) sim.Say("Walk the ward with WASD. Press E at a bed, Tab for the ward board.", Palette.Cyan);
                         });
                     }
                 }
@@ -205,14 +304,83 @@ namespace NurseShift
             if (sim.ended && !modal.Open && !reportShown)
             {
                 reportShown = true;
-                hud.hudGroup.interactable = false;
-                hud.hudGroup.blocksRaycasts = false;
-                StartCoroutine(UIKit.Fade(hud.hudGroup, 1, 0, 0.8f));
+                menu.Close(); pause.Close(); SetBoard(false);
+                StartCoroutine(UIKit.Fade(walk.group, 1, 0, 0.8f));
+                player.controlsCamera = false;
                 rig.attract = true;
                 audioFx.SetMusic(0.45f);
                 audioFx.Play("open");
                 report.Show(sim, canvas.transform, Restart, Quit);
             }
+        }
+
+        // ================================================================== board and waiting
+
+        void SetBoard(bool open)
+        {
+            board.boardOpen = open;
+            board.hudGroup.alpha = open ? 1f : 0f;
+            board.hudGroup.interactable = open;
+            board.hudGroup.blocksRaycasts = open;
+        }
+
+        public void OpenBoard(Patient p)
+        {
+            if (p != null) board.Select(p);
+            SetBoard(true);
+            audioFx.Play("open");
+            StartCoroutine(UIKit.Fade(board.hudGroup, 0, 1, 0.25f));
+        }
+
+        void CloseBoard()
+        {
+            if (!board.boardOpen) return;
+            SetBoard(false);
+            audioFx.Play("click");
+        }
+
+        public void StartWait(float minutes)
+        {
+            if (Working) return;
+            waitUntil = sim.minute + minutes;
+            sim.Say($"You wait at the station until {ShiftSim.Clock(waitUntil)}. Anything urgent will stop the wait.", Palette.TextDim);
+        }
+
+        void StopWait() { waitUntil = -1f; }
+
+        // ================================================================== menus
+
+        public void ShowMenu(string kicker, string titleText, string body, List<ActionMenu.Item> items, Color tint)
+            => menu.Show(canvas.transform, kicker, titleText, body, items, tint);
+
+        public void DoPersonally(Patient p, TaskKind k)
+        {
+            if (sim.DoPersonally(p, k) && k == TaskKind.Observe) obsResultFor = p;
+        }
+
+        void ShowObsResult(Patient p)
+        {
+            if (!p.Active) return;
+            var v = p.observed;
+            string Row(string label, string val, int score) => $"{label}<pos=38%><color={UIKit.Hex(Palette.ForSubScore(score))}><b>{val}</b></color>{(score > 0 ? $"  <color={UIKit.Hex(Palette.TextDim)}>+{score}</color>" : "")}";
+            var lines = new List<string>
+            {
+                Row("Resp rate", Mathf.RoundToInt(v.rr) + " /min", News2.Rr(v.rr)),
+                Row("SpO2", Mathf.RoundToInt(v.spo2) + "%" + (p.scale2 ? "  (scale 2)" : ""), News2.Spo2(v.spo2, v.onO2, p.scale2)),
+                Row("Oxygen", v.onO2 ? "on oxygen" : "room air", News2.Air(v.onO2)),
+                Row("Systolic BP", Mathf.RoundToInt(v.sbp) + " mmHg", News2.Sbp(v.sbp)),
+                Row("Pulse", Mathf.RoundToInt(v.hr) + " /min", News2.Hr(v.hr)),
+                Row("Conscious", v.avpu.ToString(), News2.Conscious(v.avpu)),
+                Row("Temperature", v.temp.ToString("0.0") + " C", News2.Temp(v.temp)),
+            };
+            string body = string.Join("\n", lines) + $"\n\n<size=30><color={UIKit.Hex(Palette.ForNews(p.observedNews))}><b>NEWS2  {p.observedNews}</b></color></size>\n{News2.Guidance(p.observedNews)}";
+            var items = new List<ActionMenu.Item>();
+            string why = sim.CanAssign(sim.Charge, p, TaskKind.Escalate);
+            items.Add(new ActionMenu.Item { label = "Phone the doctor now (SBAR)", hint = why ?? "4 min on the phone", enabled = why == null, act = () => DoPersonally(p, TaskKind.Escalate) });
+            if (!p.dnacpr && p.observedNews >= 7 && !p.rapidResponse)
+                items.Add(new ActionMenu.Item { label = "Pull the emergency buzzer: rapid response", hint = "The team runs to this bed now", act = () => sim.RequestDoctor(p, sim.Charge, true) });
+            items.Add(new ActionMenu.Item { label = "Back to the ward", hint = "", act = null });
+            ShowMenu($"Observations  ·  {sim.Now}", p.name, body, items, Palette.ForNews(p.observedNews));
         }
 
         void Restart() => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -224,6 +392,13 @@ namespace NurseShift
 #else
             Application.Quit();
 #endif
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
         }
     }
 }
