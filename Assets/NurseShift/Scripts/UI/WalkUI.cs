@@ -244,7 +244,7 @@ namespace NurseShift
             var dim = root.gameObject.AddComponent<Image>();
             dim.color = Palette.A(Palette.Black, 0.78f);
             var title = UIKit.Text(root, "Paused", 72, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
-            title.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(140, 300), new Vector2(700, 100));
+            title.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(140, 365), new Vector2(700, 100));
             var help = UIKit.Text(root,
                 "<b>How the night works</b>\n" +
                 "Walk the ward. You <i>see</i> your patients (breathing, restlessness, call-bell lights), but you only <i>know</i> their numbers when someone takes observations.\n\n" +
@@ -259,8 +259,9 @@ namespace NurseShift
             for (int i = 0; i < 3; i++)
             {
                 var b = UIKit.Btn(root, labels[i], i == 0 ? Palette.Accent : Palette.PanelRaised, i == 0 ? Palette.Panel : Palette.Text, 24, acts[i], out _);
-                ((RectTransform)b.transform).At(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-180, 120 - i * 90), new Vector2(380, 70));
+                ((RectTransform)b.transform).At(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-180, 270 - i * 90), new Vector2(380, 70));
             }
+            SettingsCard.Build(root, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-160, -150), null);
         }
 
         public void Close()

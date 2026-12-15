@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace NurseShift
 {
-    public enum AmbientKind { Cleaner, Porter, SiteManager, Physio, Pharmacist }
+    public enum AmbientKind { Cleaner, Porter, SiteManager, Physio, Pharmacist, Doctor }
 
     /// <summary>
     /// Ambient hospital life: a cleaner with a trolley, a porter, the night site manager (or a physio and
@@ -99,12 +99,36 @@ namespace NurseShift
                 visits.Add(new Visit { minute = mins[i], kind = kinds[i], done = now > mins[i] + 2f });
         }
 
+        /// <summary>The patient the doctor is next going to see (called and not yet reviewed), or null.</summary>
+        public Patient NextDoctorPatient(Patient except = null)
+        {
+            Patient best = null;
+            foreach (var p in sim.patients)
+            {
+                if (p == except || !p.Active || !p.doctorRequested || p.doctorArrivesAt >= float.MaxValue * 0.5f) continue;
+                if (p.planPrescribed && !(p.rapidResponse && !p.treated)) continue;
+                if (best == null || p.doctorArrivesAt < best.doctorArrivesAt) best = p;
+            }
+            return best;
+        }
+
+        AmbientNpc doctor;
+        public Patient DoctorWith => doctor && doctor.gameObject.activeSelf ? doctor.atPatient : null;
+
         void Update()
         {
             UpdateWet();
             if (sim == null) return;
             if (builtDay != AmbientNpcs.DayMode) BuildSchedule();
             if (sim.ended || NavGraph.Nodes.Count == 0) return;
+            if (sim.DoctorAtBed == null) sim.DoctorAtBed = p => DoctorWith == p;
+            // the on-call doctor walks in for every review that is due (not counted against the quiet-ward cap)
+            var due = NextDoctorPatient();
+            if (due != null && sim.minute >= due.doctorArrivesAt - (due.rapidResponse ? 6f : 8f))
+            {
+                if (!doctor) doctor = Get(AmbientKind.Doctor);
+                if (!doctor.gameObject.activeSelf) doctor.BeginVisit();
+            }
             for (int i = 0; i < visits.Count; i++)
             {
                 var v = visits[i];
@@ -121,7 +145,7 @@ namespace NurseShift
         AmbientNpc Get(AmbientKind kind)
         {
             bool day = AmbientNpcs.DayMode;
-            string key = kind + (day ? "-day" : "-night");
+            string key = kind == AmbientKind.Doctor ? "Doctor" : kind + (day ? "-day" : "-night");
             if (npcs.TryGetValue(key, out var n) && n) return n;
             var go = new GameObject("Ambient " + key);
             go.transform.SetParent(root, false);
@@ -230,6 +254,11 @@ namespace NurseShift
                     skin = Palette.Skin[3]; outfit = CharacterFactory.Outfit.Physio;
                     cloth = new Color(0.18f, 0.56f, 0.74f); hair = "Hair_SimpleParted"; hairCol = new Color(0.45f, 0.3f, 0.18f); height = 1.8f;
                     break;
+                case AmbientKind.Doctor:
+                    npcName = "Dr. Kemal"; role = "doctor on call"; female = false;
+                    skin = Palette.Skin[2]; outfit = CharacterFactory.Outfit.Doctor;
+                    cloth = new Color(0.93f, 0.95f, 0.97f); hair = "Hair_SimpleParted"; hairCol = Palette.Hair; height = 1.8f;
+                    break;
                 default:
                     npcName = "Noor"; role = "pharmacist"; female = true;
                     skin = Palette.Skin[1]; outfit = CharacterFactory.Outfit.Doctor;
@@ -255,6 +284,7 @@ namespace NurseShift
                 case AmbientKind.SiteManager: BuildClipboard(); break;
                 case AmbientKind.Physio: BuildZimmer(); BuildClipboard(); break;
                 case AmbientKind.Pharmacist: BuildBasket(); break;
+                case AmbientKind.Doctor: BuildClipboard(); break;
             }
 
             var talk = SimpleInteractable.Make(transform, "Talk", transform.position + Vector3.up * 1.3f, Prompt, OnTalk, 1.9f);
@@ -483,6 +513,7 @@ namespace NurseShift
                 case AmbientKind.Porter: yield return PorterVisit(); break;
                 case AmbientKind.SiteManager: yield return ManagerVisit(); break;
                 case AmbientKind.Physio: yield return PhysioVisit(); break;
+                case AmbientKind.Doctor: yield return DoctorVisit(); break;
                 default: yield return PharmacistVisit(); break;
             }
             yield return Route("outside", WardLayout.Outside);
@@ -611,6 +642,55 @@ namespace NurseShift
                 if (best == null && (p.condition == Condition.COPD || p.condition == Condition.HeartFailure)) best = p;
             }
             return best;
+        }
+
+        /// <summary>The patient Dr. Kemal is standing with right now (ShiftSim waits for this before the review lands).</summary>
+        public Patient atPatient;
+
+        IEnumerator DoctorVisit()
+        {
+            clipboard.gameObject.SetActive(true);
+            SetProps(Pose.Clipboard, 0f);
+            Patient last = null;
+            for (int guard = 0; guard < 8; guard++)
+            {
+                var p = dir.NextDoctorPatient();
+                if (p == null || (last != null && p.doctorArrivesAt - sim.minute > 15f)) break;
+                last = p;
+                var slot = WardLayout.Beds[Mathf.Clamp(p.bedIndex, 0, WardLayout.Beds.Length - 1)];
+                bool rush = p.rapidResponse;
+                if (rush) Say($"Rapid response! Which bed - {Title(p)}?", Palette.Critical);
+                yield return RouteFast(slot.approach, NavGraph.Nodes[NavGraph.N(slot.approach)], rush ? 2.7f : 0f);
+                yield return Face(slot.pos);
+                atPatient = p;
+                Say(rush ? $"I'm here. Oxygen on, let's get a line in." : $"Hello {Title(p)}, I'm Dr. Kemal. Let's have a look at you.", rush ? Palette.Critical : Palette.Cyan);
+                talkingAnim = true;
+                // examine until the sim has the review (it waits for him), with a safety cap
+                float t = 0f;
+                while (p.Active && !(p.planPrescribed && (!p.rapidResponse || p.treated)) && t < 60f)
+                {
+                    if (Pace > 0f) t += Time.deltaTime;
+                    yield return null;
+                }
+                yield return Wait(2.5f);
+                talkingAnim = false;
+                atPatient = null;
+            }
+            atPatient = null;
+            // write it up at the station, then on to the next ward
+            yield return Route("c7", new Vector3(-0.9f, 0, 1.75f));
+            yield return Face(new Vector3(-0.9f, 0, 0f));
+            yield return TalkFor(3f);
+            Say(NextLine(), Palette.Calm);
+        }
+
+        IEnumerator RouteFast(string toNode, Vector3 final, float speed)
+        {
+            int to = NavGraph.N(toNode);
+            var pts = NavGraph.Path(node, to);
+            pts.Add(final);
+            node = to;
+            for (int i = 0; i < pts.Count; i++) yield return WalkTo(pts[i], speed);
         }
 
         IEnumerator PharmacistVisit()
@@ -921,6 +1001,15 @@ namespace NurseShift
                         "Getting people moving is the best medicine we have.",
                         "Chair for meals if they can. Lungs love sitting up.",
                     };
+                case AmbientKind.Doctor:
+                    return new[]
+                    {
+                        "Nine wards and one of me. Call me early, not late.",
+                        "Good SBAR. That makes my life so much easier.",
+                        "Fresh obs before you bleep me, please. It saves us both time.",
+                        "If anything changes, ring me straight away.",
+                        "I've written it all in the notes. Off to 6A now.",
+                    };
                 default:
                     return new[]
                     {
@@ -999,6 +1088,7 @@ namespace NurseShift
             {
                 case AmbientKind.Cleaner: return "Mind your toes, love, coming through!";
                 case AmbientKind.Porter: return "Beep beep! Wheels coming through.";
+                case AmbientKind.Doctor: return "Excuse me, I need to get to my patient!";
                 default: return "Sorry, can I just squeeze past?";
             }
         }

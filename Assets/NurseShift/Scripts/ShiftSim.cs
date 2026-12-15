@@ -25,6 +25,8 @@ namespace NurseShift
 
         public float integrity = 70f;     // honesty, dignity, professional courage
         public int doctorQueue;
+        /// <summary>Set by the world: is the doctor physically at this bed? The review waits for him (up to 15 minutes).</summary>
+        public Func<Patient, bool> DoctorAtBed;
         public int incidentsReported, nearMisses;
 
         /// <summary>Cardiac telemetry boxes on the ward (the campaign/shop may raise this).</summary>
@@ -271,8 +273,20 @@ namespace NurseShift
         public bool DoPersonally(Patient p, TaskKind k)
         {
             if (!Assign(Charge, p, k)) return false;
+            if (k != TaskKind.Escalate) AnswerBell(p, Charge);   // you are already at the bedside
             Charge.task.end = minute + PersonalMinutes(k) * (1f + Charge.fatigue * 0.3f);
             return true;
+        }
+
+        /// <summary>Someone has reached the bedside: the bell and the light above the door go off straight away.</summary>
+        public void AnswerBell(Patient p, Staff s)
+        {
+            if (p == null || !p.callBell) return;
+            p.callBell = false;
+            p.nextBellAt = Mathf.Max(p.nextBellAt, minute + 40f);
+            p.comfort = Mathf.Min(100f, p.comfort + 4f);
+            Say(s == Charge ? $"You answer {p.name}'s bell" : $"{s.name} answers {p.name}'s bell", Palette.Good);
+            Changed(p);
         }
 
         public bool Assign(Staff s, Patient p, TaskKind k)
@@ -465,7 +479,8 @@ namespace NurseShift
                     }
                 }
 
-                if (p.doctorRequested && minute >= p.doctorArrivesAt && (!p.planPrescribed || (p.rapidResponse && !p.treated))) DoctorArrives(p);
+                if (p.doctorRequested && minute >= p.doctorArrivesAt && (!p.planPrescribed || (p.rapidResponse && !p.treated))
+                    && (p.rapidResponse || DoctorAtBed == null || DoctorAtBed(p) || minute > p.doctorArrivesAt + 15f)) DoctorArrives(p);
 
                 if (p.severity >= 0.97f && !p.inArrest)
                 {

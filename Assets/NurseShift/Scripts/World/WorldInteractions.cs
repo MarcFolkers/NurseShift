@@ -63,7 +63,7 @@ namespace NurseShift
                         new ActionMenu.Item { label = "Wait 5 minutes", hint = "Time runs fast until something needs you", act = () => g.StartWait(5) },
                         new ActionMenu.Item { label = "Wait 15 minutes", hint = "Time runs fast until something needs you", act = () => g.StartWait(15) },
                         new ActionMenu.Item { label = "Wait 30 minutes", hint = "Time runs fast until something needs you", act = () => g.StartWait(30) },
-                    }, Palette.Cyan), 1.9f);
+                    }.Concat(WardJobs.ComputerItems(sim)).ToList(), Palette.Cyan), 1.9f);
 
             SimpleInteractable.Make(root, "Phone", new Vector3(0.85f, 1.1f, -0.2f),
                 () => "Phone  ·  <color=" + Hex(Palette.TextDim) + ">bleep Dr. Kemal</color>",

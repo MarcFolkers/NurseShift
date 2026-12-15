@@ -523,6 +523,8 @@ namespace NurseShift
             else
             {
                 working = staff.task != null;
+                if (working && staff.task.patient != null && staff.task.patient.callBell && staff.task.kind != TaskKind.Escalate)
+                    sim.AnswerBell(staff.task.patient, staff);
                 var dir = transform.parent.InverseTransformPoint(faceTarget) - transform.localPosition;
                 dir.y = 0;
                 if (dir.sqrMagnitude > 0.01f)

@@ -50,6 +50,7 @@ namespace NurseShift
 
         public static GameBootstrap Instance { get; private set; }
         public ShiftSim Sim => sim;
+        public bool Started => started;
         public WardView Ward => ward;
         public PlayerController Player => player;
 
@@ -119,11 +120,20 @@ namespace NurseShift
             {
                 title.Show(canvas.transform, BeginShift);
                 DayNight.BuildTitleToggle(title.root, new Vector2(120, -412), m => { DayNight.Apply(ward.root, m); ShiftSim.StartHour = m == TimeOfDay.Day ? 7 : 23; AmbientNpcs.DayMode = m == TimeOfDay.Day; audioFx.Play("click"); });
+                RectTransform card = null;
+                var sb = UIKit.Btn(title.root, "Sound settings", Palette.A(Palette.PanelRaised, 0.92f), Palette.Text, 19, () =>
+                {
+                    audioFx.Play("click");
+                    if (card) { Destroy(card.gameObject); card = null; }
+                    else card = SettingsCard.Build(title.root, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-110, -190), audioFx.Play);
+                }, out _);
+                ((RectTransform)sb.transform).At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(556, -412), new Vector2(230, 60));
             }
 
             sim.Toast += (msg, c) => { if (waitUntil > 0 && (c == Palette.Critical || c == Palette.Accent || c == Palette.High)) StopWait(); };
             WorldInteractions.Create(this, ward, sim);
             Telemetry.Install(ward, sim, canvas.transform);
+            WardJobs.Install(this, ward, sim, canvas.transform);
         }
 
         void BuildCamera()
@@ -249,6 +259,7 @@ namespace NurseShift
                 CharacterAnimator.DebugIll = CharacterAnimator.DebugIll < 0f ? 0f : CharacterAnimator.DebugIll < 0.4f ? 0.6f : CharacterAnimator.DebugIll < 0.9f ? 1f : -1f;
             if (kb.f9Key.wasPressedThisFrame && (inspect >= 0 || scenic >= 0)) { inspect = -1; scenic = -1; player.controlsCamera = started && !reportShown; }
             if (kb.f4Key.wasPressedThisFrame && started && !reportShown && Application.isEditor) sim.minute = Mathf.Max(sim.minute, ShiftSim.ShiftLength - 0.5f);   // editor only: jump to the end of the shift
+            if (kb.mKey.wasPressedThisFrame) { GameSettings.Muted = !GameSettings.Muted; sim.Say(GameSettings.Muted ? "Sound muted (M)" : "Sound on (M)", Palette.TextDim); }
             if (kb.f8Key.wasPressedThisFrame) scenic = -1;
             if (kb.f5Key.wasPressedThisFrame && started) { scenic = (scenic + 1) % ScenicShots.Length; inspect = -1; }
             if (scenic >= 0)

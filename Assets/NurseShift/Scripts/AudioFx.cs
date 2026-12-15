@@ -8,7 +8,7 @@ namespace NurseShift
     {
         AudioSource music, ambience, sfx;
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
-        float musicTarget = 0.35f;
+        float musicTarget = 0.35f, musicLevel;
         const int Rate = 44100;
 
         public void Init(AudioClip musicClip, AudioClip ambienceClip)
@@ -48,7 +48,10 @@ namespace NurseShift
 
         void Update()
         {
-            if (music) music.volume = Mathf.MoveTowards(music.volume, musicTarget, Time.unscaledDeltaTime * 0.2f);
+            musicLevel = Mathf.MoveTowards(musicLevel, musicTarget, Time.unscaledDeltaTime * 0.2f);
+            if (music) music.volume = musicLevel * GameSettings.Curve(GameSettings.Music);
+            if (ambience) ambience.volume = 0.18f * GameSettings.Curve(GameSettings.Ambience) * 1.4f;
+            if (sfx) sfx.volume = GameSettings.Curve(GameSettings.Sounds) * 1.15f;
         }
 
         static AudioClip Tone(string name, float[] freqs, float dur, float vol, float attack, bool bell = false)
