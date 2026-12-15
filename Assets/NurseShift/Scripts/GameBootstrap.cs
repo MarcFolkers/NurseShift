@@ -79,7 +79,6 @@ namespace NurseShift
             ward = new GameObject("World").AddComponent<WardView>();
             ward.transform.SetParent(transform, false);
             ward.Init(sim);
-            DayNight.Apply(ward.root, Campaign.InCareerNight ? TimeOfDay.Night : DayNight.Mode);
             AmbientNpcs.DayMode = DayNight.IsDay && !Campaign.InCareerNight;
             AmbientNpcs.Install(ward.root, sim, sim.Say);
 
@@ -119,7 +118,7 @@ namespace NurseShift
             else
             {
                 title.Show(canvas.transform, BeginShift);
-                DayNight.BuildTitleToggle(title.root, new Vector2(520, -300), m => { DayNight.Apply(ward.root, m); ShiftSim.StartHour = m == TimeOfDay.Day ? 7 : 23; AmbientNpcs.DayMode = m == TimeOfDay.Day; audioFx.Play("click"); });
+                DayNight.BuildTitleToggle(title.root, new Vector2(120, -412), m => { DayNight.Apply(ward.root, m); ShiftSim.StartHour = m == TimeOfDay.Day ? 7 : 23; AmbientNpcs.DayMode = m == TimeOfDay.Day; audioFx.Play("click"); });
             }
 
             sim.Toast += (msg, c) => { if (waitUntil > 0 && (c == Palette.Critical || c == Palette.Accent || c == Palette.High)) StopWait(); };
@@ -232,14 +231,33 @@ namespace NurseShift
         bool Working => sim.Charge.task != null;
 
         // F8: inspection camera that cycles through beds, colleagues and you (for screenshots); F7: next angle; F9: back to normal
-        int inspect = -1, inspectAngle;
+        int inspect = -1, inspectAngle, scenic = -1;
+        // F5: fixed overview shots of the ward (corridor both ways, station, bay)
+        static readonly (Vector3 pos, Vector3 look)[] ScenicShots =
+        {
+            (new Vector3(9.2f, 1.75f, 2.4f), new Vector3(-10f, 1.2f, 2.4f)),
+            (new Vector3(-14.2f, 1.75f, 2.4f), new Vector3(5f, 1.2f, 2.4f)),
+            (new Vector3(0.0f, 2.0f, 3.5f), new Vector3(0f, 1.3f, -3f)),
+            (new Vector3(-2.6f, 2.3f, 4.3f), new Vector3(-6f, 0.7f, 8f)),
+            (new Vector3(-4.0f, 1.7f, 1.4f), new Vector3(-4.6f, 1.1f, 6f)),
+        };
         bool InspectCam()
         {
             var kb = Keyboard.current;
             if (kb == null) return inspect >= 0;
             if (kb.f6Key.wasPressedThisFrame)
                 CharacterAnimator.DebugIll = CharacterAnimator.DebugIll < 0f ? 0f : CharacterAnimator.DebugIll < 0.4f ? 0.6f : CharacterAnimator.DebugIll < 0.9f ? 1f : -1f;
-            if (kb.f9Key.wasPressedThisFrame && inspect >= 0) { inspect = -1; player.controlsCamera = started && !reportShown; }
+            if (kb.f9Key.wasPressedThisFrame && (inspect >= 0 || scenic >= 0)) { inspect = -1; scenic = -1; player.controlsCamera = started && !reportShown; }
+            if (kb.f4Key.wasPressedThisFrame && started && !reportShown && Application.isEditor) sim.minute = Mathf.Max(sim.minute, ShiftSim.ShiftLength - 0.5f);   // editor only: jump to the end of the shift
+            if (kb.f8Key.wasPressedThisFrame) scenic = -1;
+            if (kb.f5Key.wasPressedThisFrame && started) { scenic = (scenic + 1) % ScenicShots.Length; inspect = -1; }
+            if (scenic >= 0)
+            {
+                player.controlsCamera = false;
+                cam.transform.position = ScenicShots[scenic].pos;
+                cam.transform.rotation = Quaternion.LookRotation(ScenicShots[scenic].look - ScenicShots[scenic].pos);
+                return true;
+            }
             bool changed = false;
             if (kb.f8Key.wasPressedThisFrame && started) { inspect++; changed = true; }
             if (kb.f7Key.wasPressedThisFrame && inspect >= 0) { inspectAngle = (inspectAngle + 1) % 3; changed = true; }
@@ -247,6 +265,7 @@ namespace NurseShift
             var targets = new List<Transform>();
             foreach (var b in ward.beds) targets.Add(b.transform);
             foreach (var n in ward.nurses.Values) targets.Add(n.transform);
+            foreach (var a in FindObjectsByType<AmbientNpc>(FindObjectsSortMode.None)) if (a.gameObject.activeInHierarchy) targets.Add(a.transform);
             targets.Add(player.transform);
             inspect %= targets.Count;
             player.controlsCamera = false;
@@ -271,6 +290,13 @@ namespace NurseShift
                 cam.transform.rotation = Quaternion.LookRotation(look - pos);
             }
             return true;
+        }
+
+        // the day look is applied a frame after Awake, once every light, volume and camera of the ward exists
+        System.Collections.IEnumerator Start()
+        {
+            yield return null;
+            if (!Campaign.InCareerNight && DayNight.IsDay) DayNight.Apply(ward.root, TimeOfDay.Day);
         }
 
         void Update()

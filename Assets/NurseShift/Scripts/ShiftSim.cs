@@ -9,7 +9,8 @@ namespace NurseShift
     public class ShiftSim
     {
         public const float ShiftLength = 480f; // 23:00 -> 07:00
-        public static int StartHour = 23;   // 7 for the day shift (set by GameBootstrap)
+        public static int StartHour = 23;
+        public static string NextTeam => StartHour == 7 ? "the late shift" : "the day team";   // 7 for the day shift (set by GameBootstrap)
 
         public float minute;
         public float speed = 1f / 3f;     // game minutes per real second (1 minute every 3 seconds)

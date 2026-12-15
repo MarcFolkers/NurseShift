@@ -47,9 +47,9 @@ namespace NurseShift
 
         // ------------------------------------------------------------------ look
 
-        static readonly Color SunColor = new Color(1f, 0.92f, 0.78f);
-        static readonly Color Daylight = new Color(1f, 0.97f, 0.92f);
-        static readonly Color SkyBlue = new Color(0.56f, 0.74f, 0.93f);
+        internal static readonly Color SunColor = new Color(1f, 0.92f, 0.78f);
+        internal static readonly Color Daylight = new Color(1f, 0.97f, 0.92f);
+        internal static readonly Color SkyBlue = new Color(0.56f, 0.74f, 0.93f);
 
         /// <summary>Apply the look to the built ward (call after WardView.Init). Also stores the mode.</summary>
         public static void Apply(Transform wardRoot, TimeOfDay m)
@@ -251,7 +251,7 @@ namespace NurseShift
                 if (y > 2.15f && l.type == LightType.Point && !Near(s.color, Palette.Good, 0.15f))
                 {
                     // ceiling downlights: crisp, neutral and a bit stronger
-                    l.color = Color.Lerp(s.color, Daylight, 0.75f);
+                    l.color = Color.Lerp(s.color, DayNight.Daylight, 0.75f);
                     l.intensity = s.intensity * 1.3f;
                     l.range = s.range * 1.15f;
                 }
@@ -277,7 +277,7 @@ namespace NurseShift
             RenderSettings.ambientSkyColor = new Color(0.74f, 0.79f, 0.86f);
             RenderSettings.ambientEquatorColor = new Color(0.66f, 0.65f, 0.62f);
             RenderSettings.ambientGroundColor = new Color(0.36f, 0.33f, 0.31f);
-            if (cam) cam.backgroundColor = SkyBlue;
+            if (cam) cam.backgroundColor = DayNight.SkyBlue;
 
             // ---- room lights on (bright working day)
             if (view != null && view.builder != null)
@@ -315,7 +315,7 @@ namespace NurseShift
             sunGo.transform.rotation = root.rotation * Quaternion.Euler(40f, 202f, 0f);
             var sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.color = SunColor;
+            sun.color = DayNight.SunColor;
             sun.intensity = 1.9f;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.8f;
@@ -326,7 +326,7 @@ namespace NurseShift
             foreach (var p in new[] { new Vector3(-12.8f, 1.7f, 9.4f), new Vector3(-6.4f, 1.7f, 9.3f), new Vector3(0f, 1.7f, 9.4f) })
                 Build.PointLight(dayRig.transform, p, new Color(0.86f, 0.92f, 1f), 1.1f, 5.5f);
             // daylight spilling into the corridor from the entrance and the station
-            Build.PointLight(dayRig.transform, new Vector3(0f, 2.3f, 2.4f), Daylight, 0.8f, 7f);
+            Build.PointLight(dayRig.transform, new Vector3(0f, 2.3f, 2.4f), DayNight.Daylight, 0.8f, 7f);
 
             // extra soft shafts on the south windows (family room, staff room) - indirect, very faint
             var shaftTex = Tex.Shaft();

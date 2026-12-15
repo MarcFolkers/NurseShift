@@ -208,7 +208,7 @@ namespace NurseShift
             if (sim == null) return;
             clock.text = sim.Now;
             float left = ShiftSim.ShiftLength - sim.minute;
-            until.text = $"{Mathf.FloorToInt(left / 60)}h {Mathf.FloorToInt(left % 60):00}m until the day team";
+            until.text = $"{Mathf.FloorToInt(left / 60)}h {Mathf.FloorToInt(left % 60):00}m until " + ShiftSim.NextTeam;
             state.text = stateText;
 
             var lines = new List<string>();

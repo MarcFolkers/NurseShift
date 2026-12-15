@@ -186,7 +186,7 @@ namespace NurseShift
             RefreshTiles();
 
             // E: open the close-up
-            var focus = root.parent ? root.parent.TransformPoint(new Vector3(Telemetry.WallCentre.x, 1.75f, -3.3f)) : new Vector3(Telemetry.WallCentre.x, 1.75f, -3.3f);
+            var focus = root.parent ? root.parent.TransformPoint(new Vector3(-1.9f, 1.2f, 0.1f)) : new Vector3(-1.9f, 1.2f, 0.1f);   // read from the front of the desk
             SimpleInteractable.Make(root.parent, "Central monitor (use)", focus,
                 () =>
                 {

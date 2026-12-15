@@ -127,7 +127,7 @@ namespace NurseShift
             go.transform.SetParent(root, false);
             go.transform.localPosition = WardLayout.Outside;
             n = go.AddComponent<AmbientNpc>();
-            n.Build(this, kind, day);
+            n.Setup(this, kind, day);
             npcs[key] = n;
             return n;
         }
@@ -199,7 +199,7 @@ namespace NurseShift
 
         // ------------------------------------------------------------------ build
 
-        public void Build(AmbientDirector d, AmbientKind k, bool day)
+        public void Setup(AmbientDirector d, AmbientKind k, bool day)
         {
             dir = d;
             sim = d.sim;

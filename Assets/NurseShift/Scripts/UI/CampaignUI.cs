@@ -100,9 +100,10 @@ namespace NurseShift
             int n = Mathf.Max(1, Campaign.CurrentNight);
             var def = Campaign.Def(n);
             var root = NewScreen(canvas, "Night intro", 0.9f);
-            var shade = UIKit.Panel(root, "Shade", Palette.A(Palette.NightHorizon, 0.35f), UIKit.GradientSprite);
+            var shade = UIKit.Panel(root, "Shade", Palette.A(Palette.NightHorizon, 0.3f));
             shade.type = Image.Type.Simple;
-            shade.rectTransform.Place(new Vector2(0, 0.55f), new Vector2(1, 1), Vector2.zero, Vector2.zero);
+            shade.sprite = null;
+            shade.rectTransform.Place(Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
             // ---- left column: the night
             var left = UIKit.Node("Left", root).Place(new Vector2(0, 0), new Vector2(0.43f, 1), new Vector2(120, 110), new Vector2(-30, -130));
@@ -184,7 +185,8 @@ namespace NurseShift
                 StartCoroutine(UIKit.Fade(cg, 0, 1, 0.45f, 0.35f + i * 0.35f));
             }
 
-            StartCoroutine(UIKit.Slide(title.rectTransform, new Vector2(0, -30), Vector2.zero, 0.8f, 0.1f));
+            var tp = title.rectTransform.anchoredPosition;
+            StartCoroutine(UIKit.Slide(title.rectTransform, tp + new Vector2(0, -30), tp, 0.8f, 0.1f));
             StartCoroutine(UIKit.Pop(b1.transform, 0.45f, 0.8f, 0.85f));
         }
 

@@ -91,8 +91,8 @@ namespace NurseShift
             var logo = UIKit.Text(bar.transform, "<b>NURSE</b><color=" + UIKit.Hex(Palette.Accent) + ">SHIFT</color>", 30, Palette.Text, TextAlignmentOptions.Left);
             logo.characterSpacing = 6;
             logo.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(26, 26), new Vector2(360, -6));
-            var sub = UIKit.Text(bar.transform, "Ward 4B  |  " + (ShiftSim.StartHour == 7 ? "Day shift" : "Night shift") + "  |  You are the nurse in charge", 15, Palette.TextDim, TextAlignmentOptions.Left);
-            sub.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(28, 4), new Vector2(520, -44));
+            subText = UIKit.Text(bar.transform, "Ward 4B  |  " + (ShiftSim.StartHour == 7 ? "Day shift" : "Night shift") + "  |  You are the nurse in charge", 15, Palette.TextDim, TextAlignmentOptions.Left);
+            subText.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(28, 4), new Vector2(520, -44));
 
             clockText = UIKit.Text(bar.transform, "23:00", 44, Palette.Text, TextAlignmentOptions.Center, FontStyles.Bold);
             clockText.rectTransform.At(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -2), new Vector2(240, 54));
@@ -400,13 +400,16 @@ namespace NurseShift
             return m < 60 ? $"{m}m ago" : $"{m / 60}h{m % 60:00} ago";
         }
 
+        TextMeshProUGUI subText;
+
         public void Refresh()
         {
             if (sim == null) return;
             clockText.text = sim.Now;
+            if (subText) subText.text = "Ward 4B  |  " + (ShiftSim.StartHour == 7 ? "Day shift" : "Night shift") + "  |  You are the nurse in charge";
             UIKit.SetBar(shiftFill, sim.minute / ShiftSim.ShiftLength);
             float left = ShiftSim.ShiftLength - sim.minute;
-            shiftText.text = $"{Mathf.FloorToInt(left / 60)}h {Mathf.FloorToInt(left % 60):00}m until the day team  -  time stands still while the board is open";
+            shiftText.text = $"{Mathf.FloorToInt(left / 60)}h {Mathf.FloorToInt(left % 60):00}m until " + ShiftSim.NextTeam + "  -  time stands still while the board is open";
             int waiting = sim.patients.Count(p => p.doctorRequested && !p.planPrescribed && p.Active);
             doctorText.text = $"Dr. Kemal (on call for 9 wards)\n<color={UIKit.Hex(waiting > 0 ? Palette.Warn : Palette.Good)}>{(waiting > 0 ? waiting + " review(s) pending" : "available by phone")}</color>";
 

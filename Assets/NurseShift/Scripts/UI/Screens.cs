@@ -231,7 +231,7 @@ namespace NurseShift
             tag.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, 112), new Vector2(900, 44));
 
             var body = UIKit.Text(root,
-                "It is 23:00 on Ward 4B. You are the nurse in charge until the day team arrives at 07:00.\n\n" +
+                "Ward 4B, eight hours, and you are the nurse in charge. Pick a night or a day shift below.\n\n" +
                 "<color=" + UIKit.Hex(Palette.Cyan) + ">Read the signs.</color>  Numbers age. A patient can look calm and be dying. Take observations to see the truth.\n" +
                 "<color=" + UIKit.Hex(Palette.Warn) + ">Use your team.</color>  Assign colleagues to patients. They get tired. Tired people make mistakes.\n" +
                 "<color=" + UIKit.Hex(Palette.High) + ">Escalate.</color>  One doctor covers the whole hospital. Call when the early warning score says so.\n" +
@@ -379,7 +379,7 @@ namespace NurseShift
             else
             { verdict = "Barely holding on"; verdictSub = "Too many things slipped through. The day team has a lot to catch up on."; vc = Palette.High; }
 
-            Txt(content, night > 0 ? $"07:00  -  MORNING REPORT  -  NIGHT {night} OF {Campaign.Nights}: {Campaign.Def(night).title.ToUpper()}" : "07:00  -  MORNING REPORT", 15, Palette.Accent, FontStyles.Bold, 6);
+            Txt(content, night > 0 ? $"07:00  -  MORNING REPORT  -  NIGHT {night} OF {Campaign.Nights}: {Campaign.Def(night).title.ToUpper()}" : (ShiftSim.StartHour == 7 ? "15:00  -  SHIFT REPORT" : "07:00  -  MORNING REPORT"), 15, Palette.Accent, FontStyles.Bold, 6);
             Txt(content, verdict, 64, vc, FontStyles.Bold);
             Txt(content, verdictSub, 22, Palette.Text, FontStyles.Italic);
             Space(content, 6);
