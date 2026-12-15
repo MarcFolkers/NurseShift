@@ -208,6 +208,56 @@ namespace NurseShift
             return string.Join(" ", lines);
         }
 
+        // ------------------------------------------------------------------ telemetry at the bedside
+
+        static string TeleLine(ShiftSim sim, Patient p, bool alarmWasOn)
+        {
+            if (!p.onTelemetry) return "";
+            string head = $"<color={Hex(Palette.Cyan)}>Telemetry:</color> ";
+            if (p.leadsOff) return head + $"<color={Hex(Palette.Warn)}>leads off - no signal at the station</color>";
+            if (p.TelePairing(sim.minute)) return head + $"<color={Hex(Palette.TextDim)}>connecting...</color>";
+            if (!sim.TeleReading(p, out var hr, out var spo2, out var rr)) return "";
+            if (p.inArrest) return head + $"<color={Hex(Palette.Critical)}><b>VF on the screen</b></color>";
+            string Num(string label, float v, string unit, Color c) => $"{label} <color={Hex(c)}><b>{Mathf.RoundToInt(v)}</b></color>{unit}";
+            int lvl = ShiftSim.TeleLevel(p, hr, spo2, rr);
+            Color lc = lvl == 2 ? Palette.Critical : lvl == 1 ? Palette.Warn : Palette.Good;
+            string line = head + Num("HR", hr, "", lc) + "  ·  " + Num("SpO2", spo2, "%", Palette.Cyan) + "  ·  " + Num("RR", rr, "", Palette.Text);
+            if (alarmWasOn) line += $"  <color={Hex(Palette.TextDim)}>(alarm answered)</color>";
+            return line + $"\n<color={Hex(Palette.TextDim)}>Live numbers only: a NEWS2 score still needs a full set of obs.</color>";
+        }
+
+        static void AddTelemetryItems(ShiftSim sim, Patient p, List<ActionMenu.Item> items)
+        {
+            if (!p.Active || p.inArrest) return;
+            if (!p.onTelemetry)
+            {
+                string why = sim.CanAttachTelemetry(p);
+                items.Add(new ActionMenu.Item
+                {
+                    label = "Put on cardiac telemetry",
+                    hint = why ?? $"{Mathf.RoundToInt(ShiftSim.TeleAttachMinutes)} min  ·  {sim.TelemetryFree} of {sim.telemetrySlots} boxes free  ·  {ShiftSim.TelemetryAdvice(p)}",
+                    enabled = why == null,
+                    act = () => sim.AttachTelemetry(p)
+                });
+                return;
+            }
+            if (p.leadsOff)
+                items.Add(new ActionMenu.Item
+                {
+                    label = "Reattach the telemetry leads",
+                    hint = $"{Mathf.RoundToInt(ShiftSim.TeleLeadsMinutes)} min  ·  fresh stickers, calm explanation",
+                    enabled = !sim.Charge.Busy,
+                    act = () => sim.ReattachLeads(p)
+                });
+            items.Add(new ActionMenu.Item
+            {
+                label = "Take off telemetry",
+                hint = $"{Mathf.RoundToInt(ShiftSim.TeleRemoveMinutes)} min  ·  frees a box  ·  " + (p.condition == Condition.Palliative ? (p.female ? "kinder for her" : "kinder for him") : Patient.SuitsTelemetry(p.condition) ? "you lose the early warning" : "fewer wires and alarms"),
+                enabled = !sim.Charge.Busy,
+                act = () => sim.DetachTelemetry(p)
+            });
+        }
+
         public static void OpenBed(GameBootstrap g, ShiftSim sim, Patient p)
         {
             string tint(Color c) => UIKit.Hex(c);
@@ -217,6 +267,9 @@ namespace NurseShift
                 g.ShowMenu(kicker, p.name, $"{p.name} died at {ShiftSim.Clock(p.deathMinute)}. The room is very quiet.", new List<ActionMenu.Item> { new ActionMenu.Item { label = "Stay a moment", hint = "" } }, Palette.Calm);
                 return;
             }
+            // being at the bedside answers a telemetry alarm (and shows whether it was real)
+            bool alarmWasOn = p.onTelemetry && p.teleLevel > 0 && !p.teleAcked;
+            sim.AnswerTeleAlarm(p);
             bool stale = p.ObsStale(sim.minute);
             string obs = p.hasObs
                 ? $"Last obs {ShiftSim.Clock(p.lastObsMin)} ({Mathf.RoundToInt(p.ObsAge(sim.minute))} min ago):  <color={tint(Palette.ForNews(p.observedNews, stale))}><b>NEWS {(stale ? "?" : p.observedNews.ToString())}</b></color>{(stale ? $"  <color={tint(Palette.High)}>out of date</color>" : "")}"
@@ -228,8 +281,9 @@ namespace NurseShift
             else if (p.doctorRequested) status = $"<color={tint(Palette.Cyan)}>Doctor expected around {ShiftSim.Clock(p.doctorArrivesAt)}.</color>";
             else status = "";
             string note = p.notesKnown ? $"\n<color={tint(Palette.Accent)}>Handover:</color> {p.handoverNote}" : "";
+            string tele = TeleLine(sim, p, alarmWasOn);
             string body = $"<color={tint(Palette.TextDim)}>{p.age} years  ·  {p.diagnosis}{(p.dnacpr ? $"  ·  <color={tint(Palette.Critical)}>DNACPR</color>" : "")}</color>\n\n" +
-                          $"<i>{Seen(sim, p)}</i>\n\n{obs}" + (status != "" ? "\n" + status : "") + note;
+                          $"<i>{Seen(sim, p)}</i>\n\n{obs}" + (tele != "" ? "\n" + tele : "") + (status != "" ? "\n" + status : "") + note;
 
             var items = new List<ActionMenu.Item>();
             void Add(TaskKind k, string label, string extra)
@@ -248,6 +302,7 @@ namespace NurseShift
             if (p.planPrescribed && !p.treated) Add(TaskKind.Treat, "Give the prescribed treatment", p.planText);
             Add(TaskKind.Escalate, "Phone the doctor about " + (p.female ? "Mrs. " : "Mr. ") + p.shortName, "SBAR: use your latest numbers");
             if (p.condition == Condition.Palliative || p.condition == Condition.HipDelirium) Add(TaskKind.Sitter, "Sit with " + (p.female ? "Mrs. " : "Mr. ") + p.shortName, "nobody else gets you meanwhile");
+            AddTelemetryItems(sim, p, items);
             items.Add(new ActionMenu.Item { label = "Ask a colleague to do something here", hint = "Opens the ward board for this patient", act = () => g.OpenBoard(p) });
             g.ShowMenu(kicker, p.name, body, items, p.inArrest ? Palette.Critical : p.callBell ? Palette.Accent : Palette.Cyan);
         }

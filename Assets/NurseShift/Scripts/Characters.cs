@@ -10,7 +10,33 @@ namespace NurseShift
     /// </summary>
     public static class CharacterFactory
     {
-        public enum Outfit { Scrubs, Gown }
+        public enum Outfit { Scrubs, Gown, Cleaner, Porter, Physio, Doctor }
+
+        /// <summary>Ambient staff outfits: cloth is the top (tunic, polo or shirt); trousers, shoes and extras come from here.</summary>
+        static Color TrouserColor(Outfit o, Color cloth)
+        {
+            switch (o)
+            {
+                case Outfit.Cleaner: return new Color(0.2f, 0.24f, 0.32f);
+                case Outfit.Porter: return new Color(0.17f, 0.18f, 0.21f);
+                case Outfit.Physio: return new Color(0.13f, 0.17f, 0.3f);
+                case Outfit.Doctor: return new Color(0.24f, 0.26f, 0.32f);
+                default: return Color.Lerp(cloth, Color.black, 0.22f);
+            }
+        }
+
+        static Color ShoeColor(Outfit o)
+        {
+            switch (o)
+            {
+                case Outfit.Cleaner: return new Color(0.22f, 0.22f, 0.25f);
+                case Outfit.Porter: return new Color(0.1f, 0.1f, 0.12f);
+                case Outfit.Physio: return new Color(0.95f, 0.96f, 0.98f);
+                case Outfit.Doctor: return new Color(0.32f, 0.2f, 0.14f);
+                case Outfit.Gown: return new Color(0.98f, 0.78f, 0.22f);
+                default: return new Color(0.93f, 0.94f, 0.96f);
+            }
+        }
 
         public static bool Available => true;
 
@@ -40,12 +66,14 @@ namespace NurseShift
             int seedInt = Mathf.Abs((int)(skin.r * 997 + cloth.g * 641 + cloth.b * 211 + height * 313) + (isFemale ? 7 : 0) + (hair ?? "").Length * 31);
             var rnd = new System.Random(seedInt);
             bool scrubs = outfit == Outfit.Scrubs;
+            bool clothed = outfit != Outfit.Gown;   // staff of any kind (patients wear a gown)
+            bool coat = outfit == Outfit.Doctor;
 
             // ---------------- colours and materials
             Color skinShade = Color.Lerp(skin, new Color(0.45f, 0.25f, 0.2f), 0.2f);
             Color top = cloth;
-            Color bottom = scrubs ? Color.Lerp(cloth, Color.black, 0.22f) : cloth;
-            Color shoe = scrubs ? new Color(0.93f, 0.94f, 0.96f) : new Color(0.98f, 0.78f, 0.22f);   // white clogs / yellow grip socks
+            Color bottom = clothed ? TrouserColor(outfit, cloth) : cloth;
+            Color shoe = ShoeColor(outfit);   // white clogs / yellow grip socks / work shoes
             Material mSkin = Mats.Get(skin, 0.38f);
             var mSkinShade = Mats.Get(skinShade, 0.3f);
             var mTop = Mats.Get(top, 0.12f);
@@ -59,7 +87,7 @@ namespace NurseShift
             var mBrow = Mats.Get(Color.Lerp(hairColor, Color.black, 0.35f), 0.2f);
             Material mMouth = Mats.Get(new Color(0.32f, 0.1f, 0.12f), 0.3f);
             Material mBlush = Mats.Get(Color.Lerp(skin, new Color(1f, 0.45f, 0.5f), 0.3f), 0.2f);
-            if (!scrubs)
+            if (!clothed)
             {
                 // patients get their own skin, lip and cheek materials so illness can show on their face
                 mSkin = new Material(mSkin);
@@ -96,7 +124,7 @@ namespace NurseShift
             float hipTaper = isFemale ? 1.02f : 0.9f;
             Part(r.chest, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.55f, 0.55f, hipTaper, shoulderTaper), mTop,
                  new Vector3(0, 0.23f, 0), new Vector3(isFemale ? 0.43f : 0.47f, 0.5f, isFemale ? 0.29f : 0.31f));
-            Part(r.hips, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.6f, 0.6f), scrubs ? mBottom : mTop,
+            Part(r.hips, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.6f, 0.6f), clothed ? mBottom : mTop,
                  new Vector3(0, -0.02f, 0), new Vector3(isFemale ? 0.42f : 0.4f, 0.2f, 0.29f));
 
             if (scrubs)
@@ -117,6 +145,10 @@ namespace NurseShift
                 Part(r.chest, PrimitiveMesh(PrimitiveType.Capsule), mTube, new Vector3(0.085f, 0.36f, 0.148f), new Vector3(0.026f, 0.075f, 0.026f), new Vector3(-12f, 0, 8f));
                 Part(r.chest, Round(), mMetal, new Vector3(0.098f, 0.285f, 0.16f), new Vector3(0.055f, 0.055f, 0.03f));
             }
+            else if (clothed)
+            {
+                BuildStaffTop(r, outfit, top, mSkin, mTop, mTopDark, mWhite, mTube, mMetal);
+            }
             else
             {
                 // gown: round neckline and a soft dotted print
@@ -135,16 +167,16 @@ namespace NurseShift
             {
                 var arm = side < 0 ? r.armL : r.armR;
                 var elbow = side < 0 ? r.elbowL : r.elbowR;
-                Part(arm, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.85f, 0.85f), mTop, new Vector3(0, -0.04f, 0), new Vector3(0.16f, 0.17f, 0.16f));
-                Part(arm, PrimitiveMesh(PrimitiveType.Capsule), scrubs ? mSkin : mTop, new Vector3(0, -0.12f, 0), new Vector3(0.105f, 0.1f, 0.105f));
+                Part(arm, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.85f, 0.85f), coat ? mWhite : mTop, new Vector3(0, -0.04f, 0), new Vector3(0.16f, 0.17f, 0.16f));
+                Part(arm, PrimitiveMesh(PrimitiveType.Capsule), coat ? mWhite : clothed ? mSkin : mTop, new Vector3(0, -0.12f, 0), new Vector3(0.105f, 0.1f, 0.105f));
                 Part(elbow, Round(), mSkin, Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f));
                 Part(elbow, PrimitiveMesh(PrimitiveType.Capsule), mSkin, new Vector3(0, -0.085f, 0), new Vector3(0.095f, 0.095f, 0.095f));
                 var hand = Pivot(elbow, "Hand", new Vector3(0, -0.2f, 0));
                 Part(hand, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.7f, 0.75f), mSkin, new Vector3(0, -0.015f, 0.005f), new Vector3(0.1f, 0.12f, 0.075f));
                 Part(hand, Round(), mSkin, new Vector3(-side * 0.012f, 0.012f, 0.035f), new Vector3(0.035f, 0.05f, 0.035f), new Vector3(-20f, 0, 0));
-                if (!scrubs && side > 0)   // hospital wristband
+                if (!clothed && side > 0)   // hospital wristband
                     Part(elbow, PrimitiveMesh(PrimitiveType.Cylinder), mWhite, new Vector3(0, -0.165f, 0), new Vector3(0.1f, 0.012f, 0.1f));
-                if (scrubs && side < 0)    // watch
+                if (clothed && side < 0)    // watch
                     Part(elbow, PrimitiveMesh(PrimitiveType.Cylinder), mTube, new Vector3(0, -0.16f, 0), new Vector3(0.102f, 0.014f, 0.102f));
                 if (side < 0) r.handL = hand; else r.handR = hand;
             }
@@ -155,13 +187,13 @@ namespace NurseShift
                 var leg = side < 0 ? r.legL : r.legR;
                 var knee = side < 0 ? r.kneeL : r.kneeR;
                 var foot = side < 0 ? r.footL : r.footR;
-                Part(leg, PrimitiveMesh(PrimitiveType.Capsule), scrubs ? mBottom : mTop, new Vector3(0, -0.13f, 0), new Vector3(0.175f, 0.155f, 0.175f));
-                Part(knee, Round(), scrubs ? mBottom : mSkin, Vector3.zero, scrubs ? new Vector3(0.158f, 0.158f, 0.158f) : new Vector3(0.12f, 0.12f, 0.12f));
-                Part(knee, PrimitiveMesh(PrimitiveType.Capsule), scrubs ? mBottom : mSkin, new Vector3(0, -0.12f, 0), new Vector3(scrubs ? 0.155f : 0.115f, 0.14f, scrubs ? 0.155f : 0.115f));
-                if (!scrubs)
+                Part(leg, PrimitiveMesh(PrimitiveType.Capsule), clothed ? mBottom : mTop, new Vector3(0, -0.13f, 0), new Vector3(0.175f, 0.155f, 0.175f));
+                Part(knee, Round(), clothed ? mBottom : mSkin, Vector3.zero, clothed ? new Vector3(0.158f, 0.158f, 0.158f) : new Vector3(0.12f, 0.12f, 0.12f));
+                Part(knee, PrimitiveMesh(PrimitiveType.Capsule), clothed ? mBottom : mSkin, new Vector3(0, -0.12f, 0), new Vector3(clothed ? 0.155f : 0.115f, 0.14f, clothed ? 0.155f : 0.115f));
+                if (!clothed)
                     Part(knee, PrimitiveMesh(PrimitiveType.Capsule), mShoe, new Vector3(0, -0.21f, 0), new Vector3(0.12f, 0.06f, 0.12f));
                 Part(foot, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.55f, 0.7f), mShoe, new Vector3(0, -0.03f, 0.05f), new Vector3(0.15f, 0.09f, 0.25f));
-                if (scrubs)
+                if (clothed)
                     Part(foot, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.55f, 0.7f), mSole, new Vector3(0, -0.058f, 0.05f), new Vector3(0.155f, 0.025f, 0.255f));
             }
 
@@ -221,6 +253,72 @@ namespace NurseShift
             var anim = root.AddComponent<CharacterAnimator>();
             anim.Init(r, (float)rnd.NextDouble() * 100f);
             return root;
+        }
+
+        /// <summary>Tops for the ambient staff outfits (cleaner tunic and apron, porter and physio polos, doctor's white coat).</summary>
+        static void BuildStaffTop(Rig r, Outfit outfit, Color top, Material mSkin, Material mTop, Material mTopDark, Material mWhite, Material mTube, Material mMetal)
+        {
+            var cube = PrimitiveMesh(PrimitiveType.Cube);
+            var caps = PrimitiveMesh(PrimitiveType.Capsule);
+            Material lanyard = Mats.Get(new Color(0.16f, 0.45f, 0.82f), 0.3f);
+            bool polo = outfit == Outfit.Porter || outfit == Outfit.Physio;
+            if (outfit == Outfit.Cleaner)
+            {
+                // tunic with a round neck, a glossy plastic apron with neck strap and ties
+                Part(r.chest, Round(), mSkin, new Vector3(0, 0.44f, 0.06f), new Vector3(0.18f, 0.1f, 0.12f));
+                Part(r.chest, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.6f, 0.6f), mTopDark, new Vector3(0, 0.445f, 0.05f), new Vector3(0.2f, 0.05f, 0.14f));
+                var apron = Mats.Get(Color.Lerp(top, Color.white, 0.62f), 0.75f);
+                Part(r.chest, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.4f, 0.4f), apron, new Vector3(0, 0.15f, 0.128f), new Vector3(0.34f, 0.4f, 0.05f));
+                Part(r.hips, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.4f, 0.4f), apron, new Vector3(0, -0.1f, 0.135f), new Vector3(0.36f, 0.3f, 0.04f));
+                Part(r.chest, caps, apron, new Vector3(-0.075f, 0.39f, 0.1f), new Vector3(0.018f, 0.07f, 0.018f), new Vector3(-30f, 0, 25f));
+                Part(r.chest, caps, apron, new Vector3(0.075f, 0.39f, 0.1f), new Vector3(0.018f, 0.07f, 0.018f), new Vector3(-30f, 0, -25f));
+                Part(r.chest, cube, apron, new Vector3(0, 0.02f, 0), new Vector3(0.47f, 0.025f, 0.33f));   // waist tie
+                // name badge
+                Part(r.chest, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.25f, 0.25f), mWhite, new Vector3(-0.11f, 0.3f, 0.152f), new Vector3(0.08f, 0.04f, 0.012f));
+                return;
+            }
+            if (polo)
+            {
+                // polo: skin at the neck, a folded collar, a button placket and an embroidered badge
+                Color collarC = outfit == Outfit.Physio ? new Color(0.96f, 0.97f, 0.99f) : Color.Lerp(top, Color.black, 0.25f);
+                var collar = Mats.Get(collarC, 0.2f);
+                Part(r.chest, Round(), mSkin, new Vector3(0, 0.45f, 0.07f), new Vector3(0.15f, 0.08f, 0.11f));
+                Part(r.chest, cube, collar, new Vector3(-0.055f, 0.455f, 0.1f), new Vector3(0.1f, 0.02f, 0.07f), new Vector3(-25f, -30f, -18f));
+                Part(r.chest, cube, collar, new Vector3(0.055f, 0.455f, 0.1f), new Vector3(0.1f, 0.02f, 0.07f), new Vector3(-25f, 30f, 18f));
+                Part(r.chest, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.6f, 0.6f), collar, new Vector3(0, 0.47f, 0.0f), new Vector3(0.2f, 0.04f, 0.16f));
+                Part(r.chest, cube, mTopDark, new Vector3(0, 0.38f, 0.135f), new Vector3(0.035f, 0.11f, 0.01f), new Vector3(-18f, 0, 0));
+                Part(r.chest, Round(), mWhite, new Vector3(0, 0.4f, 0.142f), new Vector3(0.012f, 0.012f, 0.008f));
+                Part(r.chest, Round(), mWhite, new Vector3(0, 0.36f, 0.148f), new Vector3(0.012f, 0.012f, 0.008f));
+                Part(r.chest, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.3f, 0.3f), collar, new Vector3(-0.12f, 0.3f, 0.152f), new Vector3(0.07f, 0.05f, 0.01f));
+                // sleeve cuffs in the collar colour
+                foreach (var arm in new[] { r.armL, r.armR })
+                    Part(arm, PrimitiveMesh(PrimitiveType.Cylinder), collar, new Vector3(0, -0.105f, 0), new Vector3(0.15f, 0.012f, 0.15f));
+            }
+            if (outfit == Outfit.Doctor)
+            {
+                // shirt and tie under an open white coat that hangs to mid-thigh
+                Part(r.chest, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.55f, 0.55f, r.female ? 1.02f : 0.9f, r.female ? 0.92f : 1.08f), mWhite,
+                     new Vector3(0, 0.225f, -0.004f), new Vector3(r.female ? 0.455f : 0.495f, 0.515f, r.female ? 0.305f : 0.325f));
+                Part(r.chest, cube, mTop, new Vector3(0, 0.37f, 0.156f), new Vector3(0.1f, 0.2f, 0.012f), new Vector3(-14f, 0, 0));
+                Part(r.chest, cube, Mats.Get(Color.Lerp(top, new Color(0.15f, 0.2f, 0.4f), 0.7f), 0.35f), new Vector3(0, 0.36f, 0.164f), new Vector3(0.032f, 0.15f, 0.008f), new Vector3(-14f, 0, 0));
+                Part(r.chest, cube, mWhite, new Vector3(-0.06f, 0.38f, 0.164f), new Vector3(0.03f, 0.2f, 0.014f), new Vector3(-14f, 0, 14f));
+                Part(r.chest, cube, mWhite, new Vector3(0.06f, 0.38f, 0.164f), new Vector3(0.03f, 0.2f, 0.014f), new Vector3(-14f, 0, -14f));
+                Part(r.chest, Round(), mSkin, new Vector3(0, 0.46f, 0.07f), new Vector3(0.13f, 0.07f, 0.1f));
+                Part(r.hips, MeshGen.Blob(0.5f, 0.5f, 0.5f, 0.6f, 0.6f, 1.12f, 1f), mWhite, new Vector3(0, -0.12f, -0.01f), new Vector3(0.47f, 0.36f, 0.33f));
+                Part(r.hips, cube, Mats.Get(new Color(0.85f, 0.87f, 0.9f), 0.5f), new Vector3(-0.13f, -0.1f, 0.155f), new Vector3(0.11f, 0.09f, 0.012f));
+                Part(r.hips, cube, Mats.Get(new Color(0.85f, 0.87f, 0.9f), 0.5f), new Vector3(0.13f, -0.1f, 0.155f), new Vector3(0.11f, 0.09f, 0.012f));
+                // stethoscope draped around the neck and pens in the breast pocket
+                Part(r.chest, MeshGen.Arc(0.12f, 0.013f, 230f, 24, 8), mTube, new Vector3(0, 0.47f, 0.095f), Vector3.one, new Vector3(-78f, 0, 0)).name = "Stethoscope";
+                Part(r.chest, caps, mTube, new Vector3(-0.1f, 0.36f, 0.16f), new Vector3(0.026f, 0.075f, 0.026f), new Vector3(-12f, 0, -8f));
+                Part(r.chest, caps, mTube, new Vector3(0.1f, 0.36f, 0.16f), new Vector3(0.026f, 0.075f, 0.026f), new Vector3(-12f, 0, 8f));
+                Part(r.chest, Round(), mMetal, new Vector3(0.11f, 0.285f, 0.168f), new Vector3(0.055f, 0.055f, 0.03f));
+                Part(r.chest, PrimitiveMesh(PrimitiveType.Cylinder), Mats.Get(new Color(0.2f, 0.35f, 0.85f), 0.5f), new Vector3(-0.15f, 0.3f, 0.16f), new Vector3(0.016f, 0.035f, 0.016f));
+            }
+            // lanyard and ID card (porter, physio, doctor)
+            Part(r.chest, caps, lanyard, new Vector3(-0.05f, 0.34f, 0.14f), new Vector3(0.016f, 0.09f, 0.012f), new Vector3(-16f, 0, -14f));
+            Part(r.chest, caps, lanyard, new Vector3(0.05f, 0.34f, 0.14f), new Vector3(0.016f, 0.09f, 0.012f), new Vector3(-16f, 0, 14f));
+            Part(r.chest, cube, mWhite, new Vector3(0, 0.22f, 0.162f), new Vector3(0.07f, 0.095f, 0.008f));
+            Part(r.chest, cube, lanyard, new Vector3(0, 0.255f, 0.167f), new Vector3(0.07f, 0.02f, 0.004f));
         }
 
         static void BuildHair(Transform h, string hair, Material m, System.Random rnd)

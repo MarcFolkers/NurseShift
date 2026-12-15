@@ -11,6 +11,23 @@ namespace NurseShift
 
     public enum Role { Charge, Nurse, HCA, Agency, Float }
 
+    /// <summary>Why a telemetry trace is lying: the patient moved, or the finger probe slipped off.</summary>
+    public enum TeleArtefact { None, Motion, ProbeOff }
+
+    /// <summary>Telemetry outcomes for the morning report (ShiftSim.telemetry, ShiftSim.TelemetryReportLines).</summary>
+    public class TelemetryStats
+    {
+        public int attached;        // times a box was put on a patient
+        public int goodChoices;     // clinically suited patients monitored
+        public int poorChoices;     // e.g. a dying patient put on a monitor
+        public int alarms;          // real red alarms
+        public int falseAlarms;     // red alarms caused by artefact
+        public int earlyCatches;    // real red alarms answered at the bedside within 15 minutes
+        public int missedAlarms;    // real red alarms left ringing for 30 minutes
+        public int leadsPulled;     // confused patients pulling their wires off
+        public int arrestsSeen;     // arrests shown on the monitor the moment they happened
+    }
+
     public struct Vitals
     {
         public float rr, spo2, sbp, hr, temp;
@@ -109,6 +126,20 @@ namespace NurseShift
         public int bedIndex;
         public Color blanket, skin;
         public bool alertPending;   // new obs scored 5+ and the team has not been prompted yet
+
+        // cardiac telemetry (see the telemetry section in ShiftSim)
+        public bool onTelemetry, leadsOff;
+        public float teleStart = float.MaxValue;   // the box streams from this minute (leads take a few minutes to attach)
+        public TeleArtefact teleArtefact;
+        public float teleArtefactUntil, teleNextArtefact;
+        public int teleLevel;                       // what the monitor shows: 0 quiet, 1 advisory (yellow), 2 alarm (red)
+        public bool teleFalse, teleAcked, teleJudged;
+        public float teleAlarmSince = -999f, teleLastAlarm = -999f, teleLastAdvisory = -999f, teleCalmSince;
+        public float teleHr, teleSpo2, teleRr;      // last numbers streamed to the central monitor
+
+        public bool TeleLive(float minute) => onTelemetry && !leadsOff && Active && minute >= teleStart;
+        public bool TelePairing(float minute) => onTelemetry && !leadsOff && minute < teleStart;
+        public static bool SuitsTelemetry(Condition c) => c == Condition.ChestPain || c == Condition.HeartFailure || c == Condition.Sepsis || c == Condition.GIBleed;
 
         public bool Active => !dead && !icu;
 

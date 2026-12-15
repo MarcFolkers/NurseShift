@@ -26,6 +26,10 @@ namespace NurseShift
         public int doctorQueue;
         public int incidentsReported, nearMisses;
 
+        /// <summary>Cardiac telemetry boxes on the ward (the campaign/shop may raise this).</summary>
+        public int telemetrySlots = 2;
+        public readonly TelemetryStats telemetry = new TelemetryStats();
+
         public event Action<string, Color> Toast;
         public event Action<Staff> TaskStarted;
         public event Action<Staff> TaskFinished;
@@ -179,6 +183,7 @@ namespace NurseShift
             p.hasObs = true;
             p.lastObsMin = atMinute;
             p.alertPending = atMinute >= 0f && p.observedNews >= 5;
+            if (atMinute >= 0f) AnswerTeleAlarm(p);
         }
 
         public void Morale(Staff s, float delta)
@@ -276,6 +281,7 @@ namespace NurseShift
             float dur = s.DurationFor(BaseMinutes(k));
             s.task = new StaffTask { kind = k, patient = p, start = minute, end = minute + dur, label = $"{Verb(k)} - {p.shortName}" };
             if (k == TaskKind.Sitter) p.sitter = true;
+            AnswerTeleAlarm(p);
             TaskStarted?.Invoke(s);
             Changed(s);
             Play("click");
@@ -412,6 +418,7 @@ namespace NurseShift
 
             foreach (var p in patients)
             {
+                if (p.onTelemetry && !p.Active) ReleaseTelemetry(p);
                 if (!p.Active || p.inArrest) continue;
                 float tr = p.trend + p.extraTrend;
                 // neglect makes everything worse
@@ -421,6 +428,7 @@ namespace NurseShift
                 float decay = p.condition == Condition.Palliative ? 9f : 5f;
                 if (p.callBell) decay += 14f;
                 if (p.treated && p.condition == Condition.Palliative) decay = 4f;
+                if (p.onTelemetry) decay += p.condition == Condition.Palliative ? 6f : 1.5f; // wires, stickers, beeping
                 if (p.sitter) decay = -20f;
                 p.comfort = Mathf.Clamp(p.comfort - decay * dm / 60f, 0f, 100f);
 
@@ -463,8 +471,16 @@ namespace NurseShift
                     p.inArrest = true;
                     p.severity = 0.97f;
                     Play("alarm");
+                    if (p.TeleLive(minute) && !p.dnacpr)
+                    {
+                        telemetry.arrestsSeen++;
+                        p.teleLevel = 2; p.teleAcked = false; p.teleFalse = false; p.teleAlarmSince = minute; p.teleLastAlarm = minute;
+                        Say($"Central monitor  ·  Bed {p.bedIndex + 1} {p.name}: VF - CARDIAC ARREST", Palette.Critical);
+                        Log($"{Now}  The central monitor showed {p.name}'s arrest the moment it happened.", Palette.Critical);
+                    }
                     Changed(p);
                 }
+                else if (p.onTelemetry) TickTelemetry(p, dm);
             }
 
             foreach (var s in staff)
@@ -489,6 +505,314 @@ namespace NurseShift
             }
 
             if (minute >= ShiftLength) { minute = ShiftLength; ended = true; }
+        }
+
+        // ------------------------------------------------------------------ telemetry
+
+        public const float TeleAttachMinutes = 3f, TeleRemoveMinutes = 1f, TeleLeadsMinutes = 2f;
+
+        public int TelemetryInUse
+        {
+            get { int n = 0; foreach (var p in patients) if (p.onTelemetry && p.Active) n++; return n; }
+        }
+
+        public int TelemetryFree => Mathf.Max(0, telemetrySlots - TelemetryInUse);
+
+        public string CanAttachTelemetry(Patient p)
+        {
+            if (!p.Active) return "This patient is no longer on the ward";
+            if (p.onTelemetry) return "Already on telemetry";
+            if (p.inArrest) return "Not now - this is an arrest";
+            if (TelemetryFree <= 0) return $"All {telemetrySlots} telemetry boxes are in use - take one off another patient first";
+            if (Charge.Busy) return $"You are busy ({Charge.task.label})";
+            return null;
+        }
+
+        /// <summary>One line on whether this patient is a good use of a telemetry box.</summary>
+        public static string TelemetryAdvice(Patient p)
+        {
+            switch (p.condition)
+            {
+                case Condition.ChestPain: return "Good fit: chest pain needs a continuous ECG";
+                case Condition.HeartFailure: return "Good fit: heart rate and saturation drift as fluid builds up";
+                case Condition.Sepsis: return "Good fit: a rising pulse and breathing rate come first";
+                case Condition.GIBleed: return "Good fit: a climbing heart rate is the first sign of a re-bleed";
+                case Condition.COPD: return "Limited use: abnormal numbers at baseline mean nuisance alarms";
+                case Condition.HipDelirium: return "Risky: a confused patient may pull the wires off";
+                case Condition.Palliative: return "Not appropriate: comfort care only, alarms add nothing";
+                default: return "Continuous heart rate, saturation and breathing rate";
+            }
+        }
+
+        /// <summary>The charge nurse puts a telemetry box on: a few minutes of her own time, then live numbers on the station monitor.</summary>
+        public bool AttachTelemetry(Patient p)
+        {
+            var why = CanAttachTelemetry(p);
+            if (why != null) { Say(why, Palette.TextDim); Play("deny"); return false; }
+            p.onTelemetry = true;
+            p.leadsOff = false;
+            p.teleStart = minute + TeleAttachMinutes;
+            p.teleLevel = 0; p.teleAcked = false; p.teleFalse = false;
+            p.teleArtefact = TeleArtefact.None;
+            p.teleNextArtefact = p.teleStart + 40f + Rand() * 80f;
+            p.teleCalmSince = minute;
+            telemetry.attached++;
+            flags.Add("teleUsed");
+            Occupy(Charge, TeleAttachMinutes, $"Attaching telemetry - {p.shortName}", p);
+            Play("click");
+            Log($"{Now}  {p.name} put on cardiac telemetry.", Palette.Cyan);
+
+            if (!p.teleJudged)
+            {
+                p.teleJudged = true;
+                if (Patient.SuitsTelemetry(p.condition))
+                {
+                    telemetry.goodChoices++;
+                    Integrity(1f);
+                    Say($"Good call: {p.name} is exactly who telemetry is for.", Palette.Good);
+                }
+                else if (p.condition == Condition.Palliative)
+                {
+                    telemetry.poorChoices++;
+                    flags.Add("telePalliative");
+                    Integrity(-2f);
+                    p.comfort = Mathf.Max(0f, p.comfort - 10f);
+                    Say($"{p.name} is dying. Stickers, wires and alarms will not change that - comfort and company are {(p.female ? "her" : "his")} monitoring now.", Palette.Calm);
+                    Log($"{Now}  {p.name}, on end of life care, was put on a heart monitor.", Palette.TextDim);
+                }
+                else if (p.condition == Condition.HipDelirium)
+                    Say($"Careful: {p.name} is confused at night and may pull the leads off.", Palette.TextDim);
+                else if (p.condition == Condition.COPD)
+                    Say($"{p.name} breathes fast and saturates low at baseline. Expect the monitor to complain.", Palette.TextDim);
+            }
+            Changed(p);
+            return true;
+        }
+
+        public void DetachTelemetry(Patient p)
+        {
+            if (!p.onTelemetry) return;
+            ReleaseTelemetry(p);
+            if (p.Active)
+            {
+                Occupy(Charge, TeleRemoveMinutes, $"Removing telemetry - {p.shortName}", p);
+                if (p.condition == Condition.Palliative)
+                {
+                    p.comfort = Mathf.Min(100f, p.comfort + 6f);
+                    Say($"Wires off. {p.name} rests a little easier.", Palette.Good);
+                }
+                else Say($"Telemetry box back in the dock ({TelemetryFree} of {telemetrySlots} free).", Palette.TextDim);
+                Log($"{Now}  Telemetry removed from {p.name}.", Palette.TextDim);
+            }
+            Play("click");
+            Changed(p);
+        }
+
+        void ReleaseTelemetry(Patient p)
+        {
+            p.onTelemetry = false;
+            p.leadsOff = false;
+            p.teleLevel = 0;
+            p.teleAcked = false;
+            p.teleFalse = false;
+            p.teleArtefact = TeleArtefact.None;
+            p.teleStart = float.MaxValue;
+        }
+
+        public void ReattachLeads(Patient p)
+        {
+            if (!p.onTelemetry || !p.leadsOff || !p.Active) return;
+            p.leadsOff = false;
+            p.teleStart = minute + TeleLeadsMinutes;
+            p.teleLevel = 0; p.teleAcked = false;
+            p.teleCalmSince = minute;
+            Occupy(Charge, TeleLeadsMinutes, $"Reattaching leads - {p.shortName}", p);
+            Play("click");
+            if (p.condition == Condition.HipDelirium && !p.sitter)
+                Say($"New stickers on. Without someone with her, {p.name} may pull them off again.", Palette.TextDim);
+            Changed(p);
+        }
+
+        /// <summary>Live numbers as the central monitor shows them (artefact included). False when nothing streams.</summary>
+        public bool TeleReading(Patient p, out float hr, out float spo2, out float rr)
+        {
+            hr = spo2 = rr = 0f;
+            if (!p.TeleLive(minute)) return false;
+            if (p.inArrest) return true;
+            var v = p.TrueVitals(minute);
+            hr = v.hr; spo2 = v.spo2; rr = v.rr;
+            if (p.teleArtefact == TeleArtefact.Motion) hr = 158f + 22f * Mathf.PerlinNoise(p.id * 3.1f, minute * 0.9f);
+            else if (p.teleArtefact == TeleArtefact.ProbeOff) spo2 = 61f + 9f * Mathf.PerlinNoise(p.id * 5.3f, minute * 0.7f);
+            return true;
+        }
+
+        /// <summary>Alarm limits. Scale-2 (CO2 retaining) patients get individualised breathing and saturation limits.</summary>
+        public static int TeleLevel(Patient p, float hr, float spo2, float rr)
+        {
+            if (p.inArrest) return 2;
+            bool s2 = p.scale2;
+            float rrRed = s2 ? 28f : 25f, rrAdv = s2 ? 25f : 22f;
+            if (hr >= 125f || hr <= 42f || spo2 <= (s2 ? 84f : 90f) || rr >= rrRed || rr <= 8f) return 2;
+            if (hr >= 108f || hr <= 50f || spo2 <= (s2 ? 86f : 93f) || rr >= rrAdv) return 1;
+            return 0;
+        }
+
+        /// <summary>The worst number on the screen, as the alarm text shows it.</summary>
+        public static string TeleWhat(Patient p, float hr, float spo2, float rr)
+        {
+            if (p.inArrest) return "VF";
+            bool s2 = p.scale2;
+            if (hr >= 108f || hr <= 50f) return $"HR {Mathf.RoundToInt(hr)}";
+            if (spo2 <= (s2 ? 86f : 93f)) return $"SpO2 {Mathf.RoundToInt(spo2)}%";
+            if (rr >= (s2 ? 25f : 22f) || rr <= 8f) return $"RR {Mathf.RoundToInt(rr)}";
+            return $"HR {Mathf.RoundToInt(hr)}";
+        }
+
+        void TickTelemetry(Patient p, float dm)
+        {
+            if (minute < p.teleStart) return; // still attaching
+
+            // confused patients pull the leads off
+            if (!p.leadsOff && !p.sitter)
+            {
+                var v = p.TrueVitals(minute);
+                float rate = v.avpu == Avpu.Confused ? 1f / 45f : p.comfort < 30f ? 1f / 240f : 0f;
+                if (rate > 0f && Rand() < rate * dm)
+                {
+                    p.leadsOff = true;
+                    p.teleLevel = 0; p.teleAcked = false; p.teleFalse = false;
+                    p.teleArtefact = TeleArtefact.None;
+                    p.comfort = Mathf.Max(0f, p.comfort - 4f);
+                    telemetry.leadsPulled++;
+                    Say($"Central monitor  ·  Bed {p.bedIndex + 1}: LEADS OFF - {p.name} has pulled the wires off", Palette.Warn);
+                    Play("alert");
+                    Log($"{Now}  {p.name} pulled the telemetry leads off.", Palette.Warn);
+                    Changed(p);
+                    return;
+                }
+            }
+            if (p.leadsOff) return;
+
+            // artefact: movement or a slipped finger probe makes the trace lie
+            if (p.teleArtefact != TeleArtefact.None && minute >= p.teleArtefactUntil) p.teleArtefact = TeleArtefact.None;
+            if (p.teleArtefact == TeleArtefact.None && minute >= p.teleNextArtefact)
+            {
+                bool restless = p.comfort < 40f || p.condition == Condition.HipDelirium;
+                p.teleArtefact = Rand() < 0.5f ? TeleArtefact.Motion : TeleArtefact.ProbeOff;
+                p.teleArtefactUntil = minute + 1.5f + Rand() * 2f;
+                p.teleNextArtefact = minute + (restless ? 35f : 70f) + Rand() * 80f;
+            }
+
+            TeleReading(p, out var hr, out var spo2, out var rr);
+            p.teleHr = hr; p.teleSpo2 = spo2; p.teleRr = rr;
+            int level = TeleLevel(p, hr, spo2, rr);
+            bool fake = p.teleArtefact != TeleArtefact.None;
+
+            if (level >= p.teleLevel) p.teleCalmSince = minute;
+            if (level > p.teleLevel)
+            {
+                p.teleLevel = level;
+                p.teleAcked = false;
+                p.teleFalse = fake;
+                p.teleAlarmSince = minute;
+                string what = TeleWhat(p, hr, spo2, rr);
+                if (level == 2)
+                {
+                    if (minute - p.teleLastAlarm > 4f)
+                    {
+                        p.teleLastAlarm = minute;
+                        if (fake)
+                        {
+                            telemetry.falseAlarms++;
+                            TeamMorale(-0.008f);
+                            if (telemetry.falseAlarms >= 4 && !flags.Contains("alarmFatigue"))
+                            {
+                                flags.Add("alarmFatigue");
+                                Log($"{Now}  The monitor keeps crying wolf. The team starts to tune it out.", Palette.TextDim);
+                            }
+                        }
+                        else
+                        {
+                            telemetry.alarms++;
+                            Log($"{Now}  Telemetry alarm: {p.name}, {what}.", Palette.High);
+                        }
+                        Say($"Central monitor  ·  Bed {p.bedIndex + 1} {p.name}: {what}", Palette.Critical);
+                        Play("alarm");
+                    }
+                }
+                else if (minute - p.teleLastAdvisory > 20f)
+                {
+                    p.teleLastAdvisory = minute;
+                    Say($"Monitor advisory  ·  Bed {p.bedIndex + 1} {p.name}: {what}", Palette.Warn);
+                    Play("alert");
+                }
+                Changed(p);
+            }
+            else if (level < p.teleLevel && minute - p.teleCalmSince > 3f)
+            {
+                p.teleLevel = level;
+                if (level == 0) { p.teleAcked = false; p.teleFalse = false; }
+                Changed(p);
+            }
+
+            // a red alarm nobody answers keeps ringing
+            if (p.teleLevel == 2 && !p.teleAcked && minute - p.teleLastAlarm >= 12f)
+            {
+                p.teleLastAlarm = minute;
+                Say($"Central monitor  ·  Bed {p.bedIndex + 1} {p.name} is still alarming", Palette.Critical);
+                Play("alarm");
+                if (!p.teleFalse && minute - p.teleAlarmSince >= 30f && !flags.Contains("teleMissed" + p.id))
+                {
+                    flags.Add("teleMissed" + p.id);
+                    flags.Add("teleMissed");
+                    telemetry.missedAlarms++;
+                    Log($"{Now}  {p.name}'s monitor alarmed for 30 minutes before anyone went to look.", Palette.Warn);
+                }
+            }
+        }
+
+        /// <summary>Someone is at the bedside (obs, a task, or you checking on the patient): the current alarm is answered.</summary>
+        public void AnswerTeleAlarm(Patient p)
+        {
+            if (p == null || !p.onTelemetry || p.teleLevel == 0 || p.teleAcked || !p.Active) return;
+            p.teleAcked = true;
+            if (p.teleFalse || p.teleArtefact != TeleArtefact.None)
+            {
+                string why = p.teleArtefact == TeleArtefact.ProbeOff ? "the finger probe had slipped off" : "the trace was just movement";
+                p.teleArtefact = TeleArtefact.None;
+                p.teleArtefactUntil = minute;
+                Say($"{p.name} is fine - {why}. A false alarm.", Palette.TextDim);
+                return;
+            }
+            if (p.teleLevel == 2 && !p.inArrest && p.condition != Condition.Palliative && minute - p.teleAlarmSince <= 15f)
+            {
+                telemetry.earlyCatches++;
+                if (!flags.Contains("teleCatch" + p.id))
+                {
+                    flags.Add("teleCatch" + p.id);
+                    flags.Add("teleEarlyCatch");
+                    Integrity(1f);
+                    p.severity = Mathf.Max(0f, p.severity - 0.03f); // sat up, oxygen checked, fluids looked at: early nursing care
+                    Log($"{Now}  Telemetry caught {p.name}'s deterioration early; someone was at the bedside within {Mathf.Max(1, Mathf.RoundToInt(minute - p.teleAlarmSince))} min.", Palette.Good);
+                    Say($"Caught early: the monitor warned you before {p.name} crashed.", Palette.Good);
+                }
+            }
+        }
+
+        /// <summary>Lines for the morning report.</summary>
+        public List<string> TelemetryReportLines()
+        {
+            var l = new List<string>();
+            var t = telemetry;
+            if (t.attached == 0) { l.Add("Nobody was on telemetry tonight."); return l; }
+            l.Add($"Telemetry was used {t.attached} time{(t.attached == 1 ? "" : "s")} ({telemetrySlots} boxes on the ward).");
+            if (t.earlyCatches > 0) l.Add($"The monitor caught {t.earlyCatches} deterioration{(t.earlyCatches == 1 ? "" : "s")} early, and someone went straight to the bedside.");
+            if (t.alarms + t.falseAlarms > 0) l.Add($"{t.alarms} real alarm{(t.alarms == 1 ? "" : "s")}, {t.falseAlarms} false alarm{(t.falseAlarms == 1 ? "" : "s")} from movement or a loose probe.");
+            if (t.missedAlarms > 0) l.Add($"{t.missedAlarms} alarm{(t.missedAlarms == 1 ? "" : "s")} rang for half an hour before anyone looked.");
+            if (t.leadsPulled > 0) l.Add($"Leads were pulled off {t.leadsPulled} time{(t.leadsPulled == 1 ? "" : "s")} by a confused patient.");
+            if (t.arrestsSeen > 0) l.Add("The monitor showed an arrest the second it happened.");
+            if (t.poorChoices > 0) l.Add("A dying patient spent part of their last night wired to a monitor.");
+            return l;
         }
 
         // ------------------------------------------------------------------ outcomes

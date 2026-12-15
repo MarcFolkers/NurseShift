@@ -240,8 +240,55 @@ namespace NurseShift
             body.lineSpacing = 12;
             body.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, -88), new Vector2(820, 300));
 
-            var b = UIKit.Btn(root, "Begin the night shift", Palette.Accent, Palette.Panel, 24, () => onStart?.Invoke(), out _);
-            ((RectTransform)b.transform).At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, -300), new Vector2(380, 72));
+            // ---- menu: career / free shift (1, 2, 3 or Enter for the first)
+            keys.Clear();
+            hidden = false;
+            confirmNew = false;
+            readyAt = Time.unscaledTime + 0.8f;
+            var row = UIKit.Node("Menu", root).At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, -300), new Vector2(1060, 76));
+            var hl = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hl.spacing = 14; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = false; hl.childForceExpandHeight = true; hl.childAlignment = TextAnchor.MiddleLeft;
+            var save = Campaign.Save;
+            Action free = () => { if (hidden) return; onStart?.Invoke(); };
+            UnityEngine.UI.Button b;
+            if (Campaign.HasCareer && save.night > 1)
+            {
+                var def = Campaign.Def(Campaign.NextNight);
+                Action cont = () => { if (hidden) return; hidden = true; Campaign.PlayNight(Campaign.NextNight); };
+                b = CampaignUI.KeyBtn(row, 1, $"Continue  ·  Night {Campaign.NextNight}\n<size=15>{def.day}: {def.title}</size>", true, cont, 400, 76, 22);
+                keys.Add(cont);
+                Action fresh = null;
+                var nb = CampaignUI.KeyBtn(row, 2, "New career", false, () => fresh(), 250, 76, 20);
+                newLabel = nb.GetComponentInChildren<TextMeshProUGUI>();
+                fresh = () =>
+                {
+                    if (hidden) return;
+                    if (!confirmNew) { confirmNew = true; if (newLabel) newLabel.text = "<size=16>Overwrite your career?\nPress again</size>"; return; }
+                    hidden = true;
+                    Campaign.NewCareer();
+                };
+                keys.Add(fresh);
+            }
+            else
+            {
+                Action first = () =>
+                {
+                    if (hidden) return;
+                    hidden = true;
+                    if (Campaign.HasCareer) Campaign.PlayNight(1); else Campaign.NewCareer();
+                };
+                string label = Campaign.WeekFinished ? "Start a new week\n<size=15>Seven nights. Keep your badges.</size>" : "Start your first week\n<size=15>Career: seven nights, one story</size>";
+                b = CampaignUI.KeyBtn(row, 1, label, true, first, 400, 76, 22);
+                keys.Add(first);
+            }
+            CampaignUI.KeyBtn(row, keys.Count + 1, "Free shift\n<size=15>The classic night</size>", false, free, 250, 76, 20);
+            keys.Add(free);
+            var keyHint = UIKit.Text(root, $"Press <b>1</b>-<b>{keys.Count}</b>, or <b>Enter</b> for the first option", 14, Palette.TextDim, TextAlignmentOptions.TopLeft);
+            keyHint.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(120, -358), new Vector2(800, 24));
+
+            var careerPanel = CampaignUI.CareerPanel(root);
+            var cpg = careerPanel.gameObject.AddComponent<CanvasGroup>();
+            StartCoroutine(UIKit.Fade(cpg, 0, 1, 0.8f, 1.0f));
 
             var foot = UIKit.Text(root, "Early warning scores follow NEWS2 (Royal College of Physicians). Patients and events are fictional.", 13, Palette.TextDim, TextAlignmentOptions.BottomLeft);
             foot.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(120, 24), new Vector2(-40, 60));
@@ -251,8 +298,24 @@ namespace NurseShift
             StartCoroutine(UIKit.Pop(b.transform, 0.6f, 1.2f, 0.85f));
         }
 
+        readonly List<Action> keys = new List<Action>();
+        TextMeshProUGUI newLabel;
+        bool hidden, confirmNew;
+        float readyAt;
+
+        void Update()
+        {
+            if (!root || hidden || Time.unscaledTime < readyAt) return;
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null) return;
+            for (int k = 0; k < keys.Count && k < 9; k++)
+                if (kb[UnityEngine.InputSystem.Key.Digit1 + k].wasPressedThisFrame || kb[UnityEngine.InputSystem.Key.Numpad1 + k].wasPressedThisFrame) { keys[k](); return; }
+            if ((kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) && keys.Count > 0) keys[0]();
+        }
+
         public void Hide()
         {
+            hidden = true;
             if (!root) return;
             var g = root.GetComponent<CanvasGroup>();
             g.blocksRaycasts = false;
@@ -277,7 +340,7 @@ namespace NurseShift
             outer.At(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1240, 1000));
 
             // scroll view
-            var viewport = UIKit.Node("Viewport", card.transform).Fill(4);
+            var viewport = UIKit.Node("Viewport", card.transform).Place(Vector2.zero, Vector2.one, new Vector2(4, 104), new Vector2(-4, -4));
             viewport.gameObject.AddComponent<RectMask2D>();
             var vpImg = viewport.gameObject.AddComponent<Image>();
             vpImg.color = new Color(1, 1, 1, 0.002f);
@@ -292,28 +355,12 @@ namespace NurseShift
             var scroll = card.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = viewport; scroll.content = content; scroll.horizontal = false; scroll.scrollSensitivity = 40f; scroll.movementType = ScrollRect.MovementType.Clamped;
 
-            // ---------------- scores
+            // ---------------- scores (shared with the career, which records the night once)
             var unexpectedDeaths = sim.patients.Where(p => p.dead && p.condition != Condition.Palliative).ToList();
             var outcomes = sim.patients.ToDictionary(p => p, p => sim.OutcomeOf(p));
-            float safety = 5f;
-            foreach (var kv in outcomes)
-            {
-                switch (kv.Value)
-                {
-                    case ShiftSim.Outcome.Died: safety -= 2f; break;
-                    case ShiftSim.Outcome.ICU: safety -= 1f; break;
-                    case ShiftSim.Outcome.Fell: safety -= 1f; break;
-                    case ShiftSim.Outcome.Unstable: safety -= 0.75f; break;
-                    case ShiftSim.Outcome.DistressedDeath: safety -= 1f; break;
-                }
-            }
-            int bells = sim.flags.Count(f => f.StartsWith("bellIgnored"));
-            safety -= bells * 0.25f;
-            safety = Mathf.Clamp(Mathf.Round(safety * 2f) / 2f, 0, 5);
-            var team = sim.staff.Where(s => s.role != Role.Charge && s.role != Role.Float).ToList();
-            float teamScore = Mathf.Clamp(team.Average(s => s.morale * 4f + (1f - s.fatigue) * 1.5f) - sim.nearMisses * 0.5f - (sim.flags.Contains("pushedStaff") ? 0.5f : 0), 0, 5);
-            teamScore = Mathf.Round(teamScore * 2f) / 2f;
-            float integ = Mathf.Round(sim.integrity / 20f * 2f) / 2f;
+            Campaign.Scores(sim, out float safety, out float teamScore, out float integ);
+            var result = Campaign.RecordNight(sim);
+            int night = result.night;
 
             string verdict, verdictSub;
             Color vc;
@@ -332,10 +379,12 @@ namespace NurseShift
             else
             { verdict = "Barely holding on"; verdictSub = "Too many things slipped through. The day team has a lot to catch up on."; vc = Palette.High; }
 
-            Txt(content, "07:00  -  MORNING REPORT", 15, Palette.Accent, FontStyles.Bold, 6);
+            Txt(content, night > 0 ? $"07:00  -  MORNING REPORT  -  NIGHT {night} OF {Campaign.Nights}: {Campaign.Def(night).title.ToUpper()}" : "07:00  -  MORNING REPORT", 15, Palette.Accent, FontStyles.Bold, 6);
             Txt(content, verdict, 64, vc, FontStyles.Bold);
             Txt(content, verdictSub, 22, Palette.Text, FontStyles.Italic);
             Space(content, 6);
+            CampaignUI.ReportBlock(content, result);
+            Space(content, 4);
 
             var scoreRow = UIKit.Node("Scores", content);
             scoreRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 120;
@@ -357,20 +406,93 @@ namespace NurseShift
                 foreach (var a in after) Txt(content, "-  " + a, 18, Palette.A(Palette.Text, 0.9f), FontStyles.Normal);
             }
 
+            var tele = sim.TelemetryReportLines();
+            if (tele.Count > 0)
+            {
+                Space(content, 10);
+                Txt(content, "TELEMETRY", 14, Palette.TextDim, FontStyles.Bold, 6);
+                foreach (var tl in tele) Txt(content, "-  " + tl, 18, Palette.A(Palette.Text, 0.9f), FontStyles.Normal);
+            }
+
             Space(content, 10);
             Txt(content, "YOUR NIGHT, DECISION BY DECISION", 14, Palette.TextDim, FontStyles.Bold, 6);
             foreach (var e in sim.log) Txt(content, e.text, 16, Color.Lerp(e.color, Palette.Text, 0.35f), FontStyles.Normal);
 
             Space(content, 16);
-            var btnRow = UIKit.Node("Buttons", content);
-            btnRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 66;
+
+            // ---------------- buttons: fixed under the scroll view, 1-4 / Enter
+            var sep = UIKit.Panel(card.transform, "Separator", Palette.A(Palette.PanelLine, 0.9f), UIKit.RoundedSmall);
+            sep.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(40, 102), new Vector2(-40, 104));
+            var btnRow = UIKit.Node("Buttons", card.transform).Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(40, 22), new Vector2(-40, 88));
             var bh = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            bh.spacing = 16; bh.childControlWidth = true; bh.childForceExpandWidth = true; bh.childControlHeight = true;
-            UIKit.Btn(btnRow, "Live this night again", Palette.Accent, Palette.Panel, 22, () => restart?.Invoke(), out _);
-            UIKit.Btn(btnRow, "Quit", Palette.PanelRaised, Palette.Text, 22, () => quit?.Invoke(), out _);
+            bh.spacing = 14; bh.childControlWidth = true; bh.childForceExpandWidth = true; bh.childControlHeight = true; bh.childForceExpandHeight = true;
+            keys.Clear();
+            busy = false;
+            readyAt = Time.unscaledTime + 1.2f;
+            this.root = root;
+            this.canvas = canvas;
+            if (night > 0)
+            {
+                bool weekDone = Campaign.WeekFinished;
+                int next = Campaign.NextNight;
+                if (weekDone) AddKey(btnRow, "See how your week ends", true, ShowEnding);
+                else AddKey(btnRow, $"Next: night {next}  <size=15>({Campaign.Def(next).title})</size>", true, () => ShowShop(next));
+                AddKey(btnRow, $"Replay night {night}", false, () => { busy = true; restart?.Invoke(); });
+                AddKey(btnRow, "Title screen", false, () => { busy = true; Campaign.ToTitle(); });
+                AddKey(btnRow, "Quit", false, () => quit?.Invoke());
+            }
+            else
+            {
+                AddKey(btnRow, "Live this night again", true, () => { busy = true; restart?.Invoke(); });
+                if (Campaign.HasCareer && Campaign.Save.night > 1) AddKey(btnRow, $"Continue career  <size=15>(night {Campaign.NextNight})</size>", false, () => { busy = true; Campaign.PlayNight(Campaign.NextNight); });
+                else AddKey(btnRow, "Start a career", false, () => { busy = true; if (Campaign.HasCareer) Campaign.PlayNight(1); else Campaign.NewCareer(); });
+                AddKey(btnRow, "Quit", false, () => quit?.Invoke());
+            }
 
             StartCoroutine(UIKit.Fade(g, 0, 1, 1.2f));
             StartCoroutine(UIKit.Pop(outer, 0.6f, 0.2f, 0.94f));
+        }
+
+        readonly List<Action> keys = new List<Action>();
+        RectTransform root;
+        Transform canvas;
+        bool busy;
+        float readyAt;
+
+        void AddKey(Transform row, string label, bool primary, Action act)
+        {
+            Action a = () => { if (busy) return; act(); };
+            keys.Add(a);
+            CampaignUI.KeyBtn(row, keys.Count, label, primary, a, 0, 0, 20);
+        }
+
+        void Update()
+        {
+            if (!root || busy || Time.unscaledTime < readyAt) return;
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null) return;
+            for (int k = 0; k < keys.Count && k < 9; k++)
+                if (kb[UnityEngine.InputSystem.Key.Digit1 + k].wasPressedThisFrame || kb[UnityEngine.InputSystem.Key.Numpad1 + k].wasPressedThisFrame) { keys[k](); return; }
+            if ((kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) && keys.Count > 0) keys[0]();
+        }
+
+        void HideReport()
+        {
+            busy = true;
+            if (root) Destroy(root.gameObject);
+            root = null;
+        }
+
+        void ShowShop(int next)
+        {
+            HideReport();
+            CampaignUI.On(canvas).ShowShop(canvas, () => Campaign.PlayNight(next));
+        }
+
+        void ShowEnding()
+        {
+            HideReport();
+            CampaignUI.On(canvas).ShowEnding(canvas, Campaign.ToTitle);
         }
 
         static void Space(Transform parent, float h)
@@ -418,7 +540,7 @@ namespace NurseShift
                 case ShiftSim.Outcome.ICU: label = "Intensive care"; c = Palette.High; break;
                 case ShiftSim.Outcome.Died: label = "Died"; c = Palette.Critical; break;
                 case ShiftSim.Outcome.PeacefulDeath: label = "Died peacefully"; c = Palette.Calm; break;
-                case ShiftSim.Outcome.DistressedDeath: label = "Died - not the death he wanted"; c = Palette.High; break;
+                case ShiftSim.Outcome.DistressedDeath: label = $"Died - not the death {Campaign.He(p)} wanted"; c = Palette.High; break;
                 case ShiftSim.Outcome.Fell: label = "Fell - surgery again"; c = Palette.Critical; break;
                 default: label = o.ToString(); c = Palette.Text; break;
             }
@@ -435,8 +557,11 @@ namespace NurseShift
             ep.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 1), new Vector2(32, 8), new Vector2(-22, -44));
         }
 
+        static readonly string[] OriginalCast = { "Grace Okafor", "Pieter Bakker", "Mina Vos", "Frank Harris", "Fatima El Amrani", "Henk de Vries", "Tomasz Nowak" };
+
         static string Epilogue(ShiftSim sim, Patient p, ShiftSim.Outcome o)
         {
+            if (Array.IndexOf(OriginalCast, p.name) < 0) return GenericEpilogue(p, o);
             switch (p.condition)
             {
                 case Condition.Sepsis:
@@ -469,6 +594,48 @@ namespace NurseShift
                     if (o == ShiftSim.Outcome.Died) return "It was a heart attack. In a corridor bay, between rounds.";
                     if (o == ShiftSim.Outcome.ICU) return "A heart attack on the ward. The cath lab opened his artery at 06:00.";
                     return p.treated ? "His repeat ECG caught a heart attack early. A stent the next morning." : "Troponin came back raised at 08:00. Cardiology took him straight to the cath lab.";
+            }
+            return "";
+        }
+
+        /// <summary>Epilogues for the career's other patients (pronoun-aware).</summary>
+        static string GenericEpilogue(Patient p, ShiftSim.Outcome o)
+        {
+            string he = Campaign.He(p), his = Campaign.His(p), him = Campaign.Him(p);
+            string He = char.ToUpper(he[0]) + he.Substring(1), His = char.ToUpper(his[0]) + his.Substring(1);
+            bool good = o == ShiftSim.Outcome.Recovering || o == ShiftSim.Outcome.Improving;
+            switch (p.condition)
+            {
+                case Condition.Sepsis:
+                    if (good) return $"The infection was caught in time. {He} went home later that week.";
+                    if (o == ShiftSim.Outcome.ICU) return $"Septic shock. Days on a ventilator. {He} survived, but it will take months.";
+                    if (o == ShiftSim.Outcome.Died) return "Sepsis. The signs were there, and they were seen too late.";
+                    return "Still feverish and breathing fast at handover. The day team started the sepsis bundle at 07:30.";
+                case Condition.GIBleed:
+                    if (o == ShiftSim.Outcome.Died) return $"{He} bled. The signs were seen too late.";
+                    if (o == ShiftSim.Outcome.ICU) return $"A major bleed overnight. Emergency endoscopy, many units of blood. {He} lived.";
+                    if (good) return $"The bleeding settled. {He} went home a few days later.";
+                    return $"{His} blood pressure was still low at handover. The day team called the gastro team at 07:30.";
+                case Condition.COPD:
+                    if (o == ShiftSim.Outcome.Died) return $"{His} CO2 rose until {he} stopped breathing. It happens more often than anyone likes to admit.";
+                    if (o == ShiftSim.Outcome.ICU) return $"{His} CO2 climbed overnight. Three days on a mask ventilator in intensive care.";
+                    if (good) return $"With the right oxygen {he} settled, and was back to {his} old self by breakfast.";
+                    return $"Wheezy and tired at handover. The day team started {him} on a mask ventilator at 09:00.";
+                case Condition.HeartFailure:
+                    if (p.shortName == "Brouwer" && good) return "Her 'nothing medical' was heart failure. Someone looked properly at 'just a social admission', and caught it.";
+                    if (o == ShiftSim.Outcome.Died) return $"{His} lungs filled with fluid. A long, quiet night, and nobody looking.";
+                    if (o == ShiftSim.Outcome.ICU) return $"Fluid on the lungs. {He} needed a breathing mask in intensive care.";
+                    if (o == ShiftSim.Outcome.Unstable) return $"{He} spent the night upright and gasping. The day team gave diuretics at 08:00.";
+                    return $"Two litres of fluid off overnight. {He} slept lying down for the first time in a week.";
+                case Condition.Palliative:
+                    string rel = Campaign.Relative(p);
+                    if (o == ShiftSim.Outcome.PeacefulDeath) return p.familyPresent ? $"{He} died peacefully, without pain, with {(rel == "the family" ? "family" : rel)} beside {him}." : $"{He} died without pain, with a nurse beside {him}.";
+                    if (o == ShiftSim.Outcome.DistressedDeath) return p.cprDone ? $"{His} last minutes were chest compressions {he} had refused." : (p.diedAlone ? $"{He} died alone, while the ward was busy." : $"{His} last hours were restless and uncomfortable.");
+                    return p.comfort > 50 ? "Still with us at handover. Comfortable, and not alone." : "Still with us at handover, but restless and in pain.";
+                case Condition.ChestPain:
+                    if (o == ShiftSim.Outcome.Died) return "It was a heart attack. In a corridor bay, between rounds.";
+                    if (o == ShiftSim.Outcome.ICU) return "A heart attack on the ward. The cath lab opened the artery at 06:00.";
+                    return "A repeat ECG caught a heart attack early. A stent the next morning.";
             }
             return "";
         }

@@ -51,6 +51,12 @@ namespace NurseShift
 
         bool At(float m) => sim.minute >= m;
 
+        /// <summary>The career night (free shift plays as night 1).</summary>
+        static int N => Campaign.CurrentNight <= 0 ? 1 : Campaign.CurrentNight;
+        static bool On(params int[] nights) { foreach (var n in nights) if (n == N) return true; return false; }
+        Patient ByCond(Condition c) { foreach (var p in sim.patients) if (p.condition == c) return p; return null; }
+        static bool Ok(Patient p) => p != null && p.Active;
+
         void Build()
         {
             var you = sim.Charge;
@@ -64,7 +70,8 @@ namespace NurseShift
             {
                 speaker = "Priya, day nurse", tint = Palette.Calm,
                 title = "Handover",
-                body = "Priya has her coat on. \"I'm so sorry, I'm already forty minutes late for my son. It was chaos today. Can we keep handover quick?\"\n\nYou have six patients you have never met. The last full set of observations was taken at 19:00.",
+                body = "Priya has her coat on. \"I'm so sorry, I'm already forty minutes late for my son. It was chaos today. Can we keep handover quick?\"\n\n" +
+                       (N == 1 ? "You have six patients you have never met." : $"You have {sim.patients.Count} patients, and some of them are new to you.") + " The last full set of observations was taken at 19:00.",
                 choices =
                 {
                     C("Full bedside handover", "Costs you 25 minutes. Priya leaves late.",
@@ -92,13 +99,13 @@ namespace NurseShift
                             sim.flags.Add("writtenHandover");
                             foreach (var p in sim.patients) if (p.shortName != "Bakker") { p.notesKnown = true; sim.Changed(p); }
                             sim.Occupy(you, 10f, "Reading notes");
-                            sim.Log("23:00  You let Priya go and read the written notes. Mr. Bakker's medication hold wasn't in them.", Palette.Calm);
+                            sim.Log(N == 1 ? "23:00  You let Priya go and read the written notes. Mr. Bakker's medication hold wasn't in them." : "23:00  You let Priya go and read the written notes.", Palette.Calm);
                         }),
                 }
             });
 
             // ---------------------------------------------------------------- 00:20 Sam's daughter
-            Add("samLeaves", () => At(80), () =>
+            Add("samLeaves", () => On(1) && At(80) && sim.S("Sam") != null && sim.S("Sam").present, () =>
             {
                 var sam = sim.S("Sam");
                 return new Dilemma
@@ -127,7 +134,7 @@ namespace NurseShift
             });
 
             // ---------------------------------------------------------------- 01:05 Anna, the daughter
-            Add("anna", () => At(125) && sim.P("de Vries").Active, () =>
+            Add("anna", () => On(1) && At(125) && Ok(sim.P("de Vries")), () =>
             {
                 var hv = sim.P("de Vries");
                 return new Dilemma
@@ -151,7 +158,7 @@ namespace NurseShift
             });
 
             // ---------------------------------------------------------------- 01:40 Bed manager
-            Add("bedManager", () => At(160), () => new Dilemma
+            Add("bedManager", () => On(1) && At(160) && sim.P("Nowak") == null && sim.patients.Count < WardLayout.Beds.Length, () => new Dilemma
             {
                 speaker = "Hospital bed manager (phone)", tint = Palette.High,
                 title = "Emergency department is full",
@@ -177,7 +184,7 @@ namespace NurseShift
             });
 
             // ---------------------------------------------------------------- 02:30 Medication
-            Add("medError", () => At(210) && sim.P("Bakker").Active, () =>
+            Add("medError", () => On(1) && At(210) && Ok(sim.P("Bakker")) && sim.S("Lina") != null, () =>
             {
                 var b = sim.P("Bakker");
                 var lina = sim.S("Lina");
@@ -192,7 +199,7 @@ namespace NurseShift
                         {
                             C("Explain why it's on hold, and thank her for asking", "Builds a team that speaks up.",
                                 "\"That is exactly the right question.\" You show her where the hold should have been written and correct the chart together. Lina stands a little taller.",
-                                () => { sim.Morale(lina, +0.2f); sim.Integrity(+4); sim.Log("02:30  Lina asked before giving Mr. Bakker's blood thinner. Your handover meant you knew the answer.", Palette.Good); }),
+                                () => { sim.Morale(lina, +0.2f); sim.Integrity(+4); sim.flags.Add("story.linaThanked"); sim.Log("02:30  Lina asked before giving Mr. Bakker's blood thinner. Your handover meant you knew the answer.", Palette.Good); }),
                             C("\"Just leave it, I'll sort it\"", "Quick.",
                                 "You correct the chart yourself. Lina nods and goes, not sure what she did wrong.",
                                 () => { sim.Occupy(you, 5f, "Correcting drug chart"); sim.Log("02:30  You corrected Mr. Bakker's drug chart.", Palette.Calm); }),
@@ -230,7 +237,7 @@ namespace NurseShift
             });
 
             // ---------------------------------------------------------------- 03:10 Mrs. Vos
-            Add("vos", () => At(250) && sim.P("Vos").Active && !sim.P("Vos").fell, () =>
+            Add("vos", () => On(1, 4, 5) && At(250) && Ok(sim.P("Vos")) && !sim.P("Vos").fell && sim.S("Joost") != null, () =>
             {
                 var v = sim.P("Vos");
                 var joost = sim.S("Joost");
@@ -261,27 +268,289 @@ namespace NurseShift
             });
 
             // ---------------------------------------------------------------- 04:00 Phone order
-            Add("oxygen", () => At(300) && sim.P("Harris").Active && !sim.P("Harris").treated, () =>
+            Add("oxygen", () => On(1, 3, 5) && At(300) && Ok(ByCond(Condition.COPD)) && !ByCond(Condition.COPD).treated, () =>
             {
-                var h = sim.P("Harris");
+                var h = ByCond(Condition.COPD);
+                string doc = N == 5 ? "Dr. Weiss" : "Dr. Kemal";
                 bool knows = h.notesKnown;
                 return new Dilemma
                 {
-                    speaker = "Dr. Kemal (phone)", tint = Palette.Cyan, focus = h,
+                    speaker = N == 5 ? "Dr. Weiss, locum (phone)" : "Dr. Kemal (phone)", tint = Palette.Cyan, focus = h,
                     title = "A phone order at 04:00",
-                    body = "Dr. Kemal sounds exhausted. \"Mr. Harris in bed 4, his sats are low? Just put him on 15 litres through a non-rebreather mask. I'm stuck in ED, I can't come.\"" +
-                           (knows ? "\n\nYour handover notes say: CO2 retainer, target sats 88-92%." : "\n\nYou don't know Mr. Harris well."),
+                    body = $"{doc} sounds exhausted. \"{h.name} in bed {h.bedIndex + 1}, {Campaign.His(h)} sats are low? Just put {Campaign.Him(h)} on 15 litres through a non-rebreather mask. I'm stuck in ED, I can't come.\"" +
+                           (knows ? "\n\nYour handover notes say: CO2 retainer, target sats 88-92%." : $"\n\nYou don't know {h.name} well."),
                     choices =
                     {
                         C("Do what the doctor says", "He's the doctor.",
-                            "The numbers on the monitor go up to 99%. Mr. Harris goes quiet. Very quiet.",
-                            () => { h.onHighFlow = true; h.extraTrend = 0.16f; sim.Log("04:00  Mr. Harris was put on high-flow oxygen on a phone order.", Palette.Warn); }),
-                        C("Challenge: \"He's a CO2 retainer\"", "Professional courage. The doctor may be annoyed.",
+                            $"The numbers on the monitor go up to 99%. {h.name} goes quiet. Very quiet.",
+                            () => { h.onHighFlow = true; h.extraTrend = 0.16f; sim.Log($"04:00  {h.name} was put on high-flow oxygen on a phone order.", Palette.Warn); }),
+                        C($"Challenge: \"{(h.female ? "She" : "He")}'s a CO2 retainer\"", "Professional courage. The doctor may be annoyed.",
                             "Silence. Then: \"...You're right. Venturi 28%, target 88 to 92. I'll write it up. Thank you.\"",
-                            () => { h.planPrescribed = true; h.doctorRequested = true; sim.Integrity(+8); sim.flags.Add("challengedDoctor"); sim.Log("04:00  You challenged a dangerous oxygen order for Mr. Harris. The doctor agreed.", Palette.Good); }),
-                        C("Ask for the registrar to see him", "Safe, but slow. You go over Dr. Kemal's head.",
-                            "The registrar promises to come within the hour. Dr. Kemal does not say goodbye.",
-                            () => { h.doctorRequested = true; h.doctorArrivesAt = sim.minute + 55f; sim.Integrity(+3); sim.Log("04:00  You asked for the registrar to review Mr. Harris instead of following the phone order.", Palette.Calm); }),
+                            () => { h.planPrescribed = true; h.doctorRequested = true; sim.Integrity(+8); sim.flags.Add("challengedDoctor"); sim.Log($"04:00  You challenged a dangerous oxygen order for {h.name}. The doctor agreed.", Palette.Good); }),
+                        C($"Ask for the registrar to see {Campaign.Him(h)}", $"Safe, but slow. You go over {doc}'s head.",
+                            $"The registrar promises to come within the hour. {doc} does not say goodbye.",
+                            () => { h.doctorRequested = true; h.doctorArrivesAt = sim.minute + 55f; sim.Integrity(+3); sim.Log($"04:00  You asked for the registrar to review {h.name} instead of following the phone order.", Palette.Calm); }),
+                    }
+                };
+            });
+
+            // ================================================================ CAREER NIGHTS (Campaign.cs)
+
+            // ---------------------------------------------------------------- N2 00:30 Lina asks to run Bay A
+            Add("linaLeads", () => On(2) && At(30) && sim.S("Lina") != null && sim.S("Lina").present, () =>
+            {
+                var lina = sim.S("Lina");
+                bool confident = Campaign.Lina >= 4;
+                return new Dilemma
+                {
+                    speaker = "Lina, nurse", tint = Palette.Good,
+                    title = confident ? "\"Let me take Bay A\"" : "\"What do I do without Sam?\"",
+                    body = confident
+                        ? "Lina catches you at the station. \"With Sam off, you can't be everywhere. Let me run Bay A on my own tonight. I'll call you if I'm stuck. I promise I will.\"\n\nFour patients. She is five months qualified."
+                        : "Lina is standing at the drug trolley, not moving. \"Sam always double-checks me. Who checks me tonight? What if I get something wrong?\"\n\nYou need her to work independently tonight. She doesn't feel ready.",
+                    choices =
+                    {
+                        C("\"Bay A is yours. Check in with me every hour.\"", "Lina grows. You keep a safety net.",
+                            "Her face lights up. At midnight, one o'clock and two o'clock she finds you, gives a crisp update and goes back. By three she stops sounding nervous.",
+                            () => { sim.Morale(lina, +0.2f); lina.skill += 0.05f; sim.flags.Add("story.linaLed"); sim.Log("00:30  You gave Lina Bay A with hourly check-ins.", Palette.Good); }),
+                        C("\"Stay close to me tonight\"", "Safe. She won't learn much.",
+                            "\"Okay.\" She is relieved, and a little disappointed. She follows your lead all night.",
+                            () => { sim.Morale(lina, -0.05f); sim.flags.Add("story.linaShielded"); sim.Log("00:30  You kept Lina close to you instead of giving her her own patients.", Palette.Calm); }),
+                        C("\"You'll be fine. You're on your own.\"", "Sink or swim.",
+                            "She nods and walks off quickly. You don't see her again for two hours. When you do, she looks exhausted, and proud.",
+                            () => { sim.Morale(lina, +0.05f); lina.fatigue = Mathf.Min(1f, lina.fatigue + 0.12f); sim.flags.Add("story.linaAlone"); sim.Log("00:30  You told Lina she was on her own tonight.", Palette.Warn); }),
+                    }
+                };
+            });
+
+            // ---------------------------------------------------------------- N2 01:05 Ruth arrives
+            Add("ruth", () => On(2) && At(125) && sim.S("Ruth") != null && sim.S("Ruth").present, () =>
+            {
+                var ruth = sim.S("Ruth");
+                var lina = sim.S("Lina");
+                return new Dilemma
+                {
+                    speaker = "Ruth, agency nurse", tint = Palette.Cyan,
+                    title = "\"Where is everything?\"",
+                    body = "Ruth arrives with her coat still wet. \"Hi! I've never been in this hospital. Where's the drug room? What's the code for the door? Who's the doctor tonight? Which patients are mine?\"",
+                    choices =
+                    {
+                        C("Give her a proper 10-minute orientation", "You stop for 10 minutes. She'll work safer.",
+                            "You show her the drug room, the crash trolley, the sluice and every bed. \"This is the best welcome I've had in months,\" she says.",
+                            () => { sim.Occupy(you, 10f, "Showing Ruth around"); ruth.skill += 0.15f; sim.Morale(ruth, +0.15f); sim.Integrity(+2); sim.Log("01:05  You gave agency nurse Ruth a proper orientation.", Palette.Good); }),
+                        C("Ask Lina to show her around", "Lina is busy - and it's good for her.",
+                            "Lina takes Ruth around the ward, explaining every patient. She sounds like a charge nurse already.",
+                            () => { if (lina != null && lina.present) sim.Occupy(lina, 12f, "Showing Ruth around"); ruth.skill += 0.1f; sim.flags.Add("story.linaMentor"); sim.Log("01:05  Lina showed agency nurse Ruth around the ward.", Palette.Good); }),
+                        C("\"Beds 1 and 2 are yours. Ask if you need anything.\"", "No time lost. She's on her own.",
+                            "Ruth spends the first hour opening every cupboard on the ward.",
+                            () => { sim.Morale(ruth, -0.1f); ruth.skill = Mathf.Max(0.6f, ruth.skill - 0.05f); sim.Log("01:05  Agency nurse Ruth started without an orientation.", Palette.Warn); }),
+                    }
+                };
+            });
+
+            // ---------------------------------------------------------------- N3 01:35 Ruud Vos
+            Add("ruud", () => On(3) && At(95) && Ok(sim.P("Vos")), () =>
+            {
+                var v = sim.P("Vos");
+                return new Dilemma
+                {
+                    speaker = "Ruud Vos, son", tint = Palette.High, focus = v,
+                    title = "\"I'm taking her home\"",
+                    body = "A big man in a farmer's coat is standing at the station. \"My mother was fine at home. Now she doesn't know who I am, and there's a bruise on her arm the size of my hand. What are you doing to her at night? I'm taking her home. Tonight.\"\n\nMrs. Vos is 86, has delirium and a new hip. She cannot go home tonight.",
+                    choices =
+                    {
+                        C("Sit down with him and explain delirium", "15 minutes. Invite him to stay with her.",
+                            "You explain delirium: it is the illness, not neglect, and a familiar face helps more than any medicine. He goes very quiet. Then he pulls a chair next to her bed and starts talking about the chickens. She holds his hand.",
+                            () => { sim.Occupy(you, 15f, "Talking with Ruud", v); v.comfort = Mathf.Min(100f, v.comfort + 35f); v.fallRisk = 0f; v.familyPresent = true; sim.Integrity(+6); sim.flags.Add("story.ruudHeard"); sim.Log("01:35  You explained delirium to Ruud Vos and invited him to stay with his mother.", Palette.Good); }),
+                        C("Ask the doctor to speak to him", "Uses up doctor time. Ruud gets a medical answer.",
+                            "Dr. Kemal comes up between ED patients and talks to Ruud for ten minutes. Ruud doesn't take her home. He doesn't look at you either.",
+                            () => { sim.RequestDoctor(v, you); sim.flags.Add("story.ruudDoctor"); sim.Log("01:35  You asked the doctor to speak to Ruud Vos.", Palette.Calm); }),
+                        C("\"Visiting hours are over. I'll call security.\"", "The ward stays quiet. Ruud won't forget.",
+                            "Security walks him out. Through the window you see him sitting in his car for an hour. Mrs. Vos keeps calling his name.",
+                            () => { v.comfort = Mathf.Max(0f, v.comfort - 20f); sim.Integrity(-6); sim.flags.Add("story.ruudSecurity"); sim.Log("01:35  You had Ruud Vos removed from the ward by security.", Palette.Warn); }),
+                    }
+                };
+            });
+
+            // ---------------------------------------------------------------- N3/N4/N6 02:20 the dying patient's family
+            Add("relative", () => On(3, 4, 6) && At(140) && Ok(ByCond(Condition.Palliative)) && ByCond(Condition.Palliative).shortName != "de Vries" && !ByCond(Condition.Palliative).familyPresent, () =>
+            {
+                var pal = ByCond(Condition.Palliative);
+                string rel = Campaign.Relative(pal), him = Campaign.Him(pal), he = Campaign.He(pal);
+                string who = pal.shortName == "Bos" ? $"Els, {pal.name}'s wife" : pal.shortName == "van Dijk" ? $"Iris, {pal.name}'s granddaughter" : pal.shortName == "Meijer" ? $"Marco, {pal.name}'s son" : "A relative";
+                return new Dilemma
+                {
+                    speaker = rel == "the family" ? "Family (phone)" : rel + " (phone)", tint = Palette.Calm, focus = pal,
+                    title = "\"Should I come in?\"",
+                    body = $"{who} is on the phone. \"I'm sorry to call so late. Is {he} all right? The day nurse said 'comfortable'. I've had no sleep for three nights. Should I come in, or will you call me if anything changes?\"\n\nYou have seen {him} an hour ago. {Campaign.His(pal)} breathing has started to change.",
+                    choices =
+                    {
+                        C("\"I think you should come now.\"", "Honest. Takes 10 minutes on the phone and at the door.",
+                            $"There is a long silence. \"Thank you for telling me.\" Forty minutes later {rel} is at the bedside, holding {Campaign.His(pal)} hand.",
+                            () => { sim.Occupy(you, 10f, "On the phone with family", pal); pal.familyPresent = true; pal.comfort = Mathf.Min(100f, pal.comfort + 15f); sim.Integrity(+6); sim.Log($"{sim.Now}  You told {rel} honestly that it was time to come in.", Palette.Good); }),
+                        C("\"Get some sleep. We'll call you.\"", "Kind. Maybe too late.",
+                            $"\"Thank you. I'll keep my phone on.\" {rel} hangs up, relieved.",
+                            () => { sim.flags.Add("story.relativeHome"); sim.Log($"{sim.Now}  You told {rel} to sleep and that you would call.", Palette.Calm); }),
+                    }
+                };
+            });
+
+            // ---------------------------------------------------------------- N4 02:30 ED wants staff
+            Add("edBorrow", () => On(4) && At(150), () =>
+            {
+                var joost = sim.S("Joost");
+                bool joostHere = joost != null && joost.present;
+                return new Dilemma
+                {
+                    speaker = "Duty manager (phone)", tint = Palette.High,
+                    title = "ED is drowning",
+                    body = "\"There are 34 people in ED and two nurses for the corridor. I need someone from your ward. Anyone. A healthcare assistant would do. I know you're full too.\"\n\nThe whole hospital is on black alert.",
+                    choices =
+                    {
+                        C("Send Joost for the rest of the night", "ED gets help. You lose your HCA.",
+                            "Joost grabs his water bottle. \"I'll text you how bad it is.\" (It is bad.)",
+                            () => { if (joostHere) joost.leaveAt = sim.minute + 1f; sim.flags.Add("story.helpedED"); sim.Integrity(+3); sim.Log("02:30  You lent Joost to the emergency department for the rest of the night.", Palette.Calm); },
+                            () => joostHere),
+                        C("Go yourself for 30 minutes", "You help with the worst of it, then come back.",
+                            "You spend half an hour in ED taking obs on trolleys in a corridor. You come back with new respect, and a ward that waited for you.",
+                            () => { sim.Occupy(you, 30f, "Helping in ED"); sim.flags.Add("story.helpedED"); sim.Integrity(+2); sim.Log("02:30  You went to ED yourself for 30 minutes.", Palette.Calm); }),
+                        C("\"No. My ward isn't safe either.\"", "You protect your patients. Write it down.",
+                            "\"Fine. Put it in writing.\" You do. Nobody thanks you, but nobody on 4B is left alone.",
+                            () => { sim.flags.Add("story.refusedED"); sim.Log("02:30  You refused to send staff to ED and reported your own staffing level.", Palette.Calm); }),
+                    }
+                };
+            });
+
+            // ---------------------------------------------------------------- N5 23:10 The locum
+            Add("locum", () => On(5) && At(10), () => new Dilemma
+            {
+                speaker = "Dr. Weiss, locum", tint = Palette.Cyan,
+                title = "\"Which ones worry you?\"",
+                body = "A tall man with a brand new badge. \"Hi, I'm Mark Weiss, locum. I've got 300 patients tonight and I don't know any of them. Which of yours worry you?\"\n\nA good answer now will save time all night.",
+                choices =
+                {
+                    C("Walk round with him: SBAR on every patient", "20 minutes. His later reviews come much faster.",
+                        "Bed by bed, you give him the situation, background, assessment and what you need. He writes it all down. \"That's the best handover I've had all year.\"",
+                        () => { sim.Occupy(you, 20f, "Ward round with the locum"); sim.doctorQueue = 0; sim.flags.Add("story.locumBriefed"); sim.Integrity(+3); sim.Log("23:10  You walked the locum round every patient with an SBAR handover.", Palette.Good); }),
+                    C("Name the two sickest", "5 minutes. A bit quicker later.",
+                        "You point him to the two patients who worry you most. He nods and runs to ED.",
+                        () => { sim.Occupy(you, 5f, "Talking with the locum"); sim.doctorQueue = Mathf.Max(0, sim.doctorQueue - 1); sim.Log("23:10  You told the locum about your two sickest patients.", Palette.Calm); }),
+                    C("\"We'll call you if anything changes.\"", "No time lost now.",
+                        "\"Right. Sure.\" He is gone before you finish the sentence.",
+                        () => { sim.Log("23:10  You sent the locum away without a briefing.", Palette.Warn); }),
+                }
+            });
+
+            // ---------------------------------------------------------------- N6 01:30 The inspector arrives
+            Add("inspector", () => On(6) && At(90), () => new Dilemma
+            {
+                speaker = "Mr. de Wit, inspector", tint = Palette.Accent,
+                title = "\"Show me how you work\"",
+                body = "A quiet man with a clipboard and a lanyard. \"Don't mind me. I'd like to see how you know your patients are safe. Can you show me?\"\n\nSome of your observation charts are hours old.",
+                choices =
+                {
+                    C("Show him the real ward, gaps and all", "15 minutes. Honest.",
+                        "You show him the board, the old obs, the plan to catch up and the staffing gaps. He writes a lot. \"Thank you for not pretending.\"",
+                        () => { sim.Occupy(you, 15f, "With the inspector"); sim.Integrity(+8); sim.flags.Add("story.inspOpen"); sim.Log("01:30  You showed the inspector the ward as it really is.", Palette.Good); }),
+                    C("Ask Lina to show him around", "Lina is nervous, and ready.",
+                        "Lina walks him round, a little too fast at first. Then she explains NEWS2 better than the poster on the wall.",
+                        () => { var lina = sim.S("Lina"); if (lina != null && lina.present) { sim.Occupy(lina, 20f, "With the inspector"); sim.Morale(lina, +0.1f); } sim.flags.Add("story.inspLina"); sim.Integrity(+3); sim.Log("01:30  Lina showed the inspector around.", Palette.Good); },
+                        () => sim.S("Lina") != null && sim.S("Lina").present),
+                    C("\"Give me ten minutes first\"", "Tidy the charts before he looks.",
+                        "You fill in the gaps on the charts with times that look about right. The inspector waits, and watches you write.",
+                        () => { sim.Occupy(you, 10f, "Tidying the charts"); sim.Integrity(-12); sim.flags.Add("story.inspTidy"); sim.Log("01:30  You filled in the charts before letting the inspector look.", Palette.Critical); }),
+                }
+            });
+
+            // ---------------------------------------------------------------- N6 05:20 Do you feel safe?
+            Add("inspector2", () => On(6) && At(380), () =>
+            {
+                float m = 0; int k = 0;
+                foreach (var s in sim.staff) if (s.present && s.role != Role.Charge) { m += s.morale; k++; }
+                m = k > 0 ? m / k : 0.5f;
+                string answer = m >= 0.6f ? "Joost answers before anyone else: \"Yes. We tell each other when we're stuck, and the nurse in charge listens.\""
+                              : m >= 0.4f ? "Joost hesitates. \"Mostly. It's busy. Sometimes we don't get a break.\""
+                              : "Nobody answers. Then Joost says quietly: \"Not really. Not tonight.\"";
+                return new Dilemma
+                {
+                    speaker = "Mr. de Wit, inspector", tint = Palette.Accent,
+                    title = "\"Do you feel safe here?\"",
+                    body = "At the end of the night the inspector sits down with your team in the staff room. \"One question. Do you feel safe working on this ward?\"\n\n" + answer,
+                    choices =
+                    {
+                        C("Let them speak, and listen", "Whatever they say.",
+                            "You keep quiet. They talk about the staffing, the breaks, the good nights and the bad ones. The inspector writes it all down, and thanks them.",
+                            () => { sim.Integrity(+4); sim.TeamMorale(+0.05f); sim.flags.Add("story.inspFree"); sim.Log("05:20  You let your team answer the inspector freely.", Palette.Good); }),
+                        C("Answer for them", "Put the ward in a good light.",
+                            "\"We're a very strong team,\" you say. Joost looks at the floor.",
+                            () => { sim.Integrity(-5); sim.TeamMorale(-0.05f); sim.Log("05:20  You answered the inspector's question for your team.", Palette.Warn); }),
+                    }
+                };
+            });
+
+            // ---------------------------------------------------------------- N7 03:20 Power cut
+            Add("powerCut", () => On(7) && At(260), () => new Dilemma
+            {
+                speaker = "Ward 4B", tint = Palette.Warn,
+                title = "The lights go out",
+                body = "Click. Darkness. Then the green emergency lights flicker on. The monitors switch to battery and the obs machine shows a black screen. Somewhere, a patient calls out.\n\nEstates say the generator will take 'about an hour'.",
+                choices =
+                {
+                    C("Everyone does a hands-on round now", "15 minutes for the whole team. A manual pulse, breathing and colour for every patient.",
+                        "Torches, fingers on wrists, counting breaths. Every patient seen in the dark. One of them is breathing faster than she should be.",
+                        () =>
+                        {
+                            foreach (var s in sim.staff) if (s.present && s.task == null) sim.Occupy(s, 15f, "Torchlight round");
+                            foreach (var p in sim.patients) if (p.Active) { sim.RecordObs(p, sim.minute); sim.Changed(p); }
+                            sim.Integrity(+4);
+                            sim.flags.Add("story.powerRound");
+                            sim.Log("03:20  Power cut: your team checked every patient by hand.", Palette.Good);
+                        }),
+                    C("Wait for the generator", "It's a quiet night.",
+                        "You sit in the green light and wait. The generator coughs into life at 04:10.",
+                        () => { sim.Log("03:20  Power cut: you waited for the generator.", Palette.Warn); }),
+                    C("Check the oxygen and the dying patient first", "10 minutes. The most vulnerable first.",
+                        "You check the oxygen supply and sit for a moment with the patient who is dying. The rest will have to wait.",
+                        () => { sim.Occupy(you, 10f, "Checking oxygen"); var pal = ByCond(Condition.Palliative); if (Ok(pal)) pal.comfort = Mathf.Min(100f, pal.comfort + 15f); sim.Log("03:20  Power cut: you checked the oxygen supply and the dying patient.", Palette.Calm); }),
+                }
+            });
+
+            // ---------------------------------------------------------------- N7 06:20 Lina's question
+            Add("linaFuture", () => On(7) && At(440) && sim.S("Lina") != null && sim.S("Lina").present, () =>
+            {
+                var lina = sim.S("Lina");
+                int conf = Campaign.Lina;
+                if (conf >= 6)
+                    return new Dilemma
+                    {
+                        speaker = "Lina, nurse", tint = Palette.Good,
+                        title = "\"Would you be my reference?\"",
+                        body = "Lina finds you writing the handover. \"There's a charge nurse course starting in spring. I know it's early. But this week... I think I could do what you do. Would you be my reference?\"",
+                        choices =
+                        {
+                            C("\"I'd be proud to.\"", "She's earned it.",
+                                "She hugs you, then looks embarrassed, then hugs you again.",
+                                () => { sim.Morale(lina, +0.25f); sim.flags.Add("story.linaReference"); sim.Log("06:20  You agreed to be Lina's reference for the charge nurse course.", Palette.Good); }),
+                            C("\"One more year first.\"", "Honest, maybe too careful.",
+                                "\"Okay. One more year.\" She smiles, but it takes a second.",
+                                () => { sim.Morale(lina, -0.05f); sim.flags.Add("story.linaStays"); sim.Log("06:20  You told Lina to wait a year before the charge nurse course.", Palette.Calm); }),
+                        }
+                    };
+                return new Dilemma
+                {
+                    speaker = "Lina, nurse", tint = Palette.Calm,
+                    title = "\"Can I ask you something?\"",
+                    body = conf <= 2
+                        ? "Lina is in the pantry, coat already on. \"I don't think I'm cut out for this. Every night I go home and lie awake checking what I did. Did you ever feel like that?\""
+                        : "Lina sits down next to you. \"Can I ask... how did you learn to stay calm? I want to be like that.\"",
+                    choices =
+                    {
+                        C("Tell her about your own first year", "10 minutes. The truth.",
+                            "You tell her about the night you nearly gave the wrong insulin, and the charge nurse who sat with you afterwards. She listens without saying a word. \"I didn't know it was like that for you too.\"",
+                            () => { sim.Occupy(you, 10f, "Talking with Lina"); sim.Morale(lina, +0.25f); sim.flags.Add("story.linaStays"); sim.Log("06:20  You told Lina about your own first year.", Palette.Good); }),
+                        C("\"It gets easier. Go home and sleep.\"", "Kind, short.",
+                            "\"Yeah. Thanks.\" She goes home.",
+                            () => { sim.Morale(lina, +0.05f); sim.Log("06:20  You sent Lina home with a kind word.", Palette.Calm); }),
                     }
                 };
             });
@@ -325,7 +594,7 @@ namespace NurseShift
                     d.body += "\n\nThe box for 'incidents' is empty. Mr. Bakker's name is right above it.";
                     d.choices.Add(C("Come clean about the hidden error", "Late. But true.",
                         "You write it all down: the dose, the hour, your decision to hide it. You call the duty manager yourself. It is the hardest sentence you have ever written.",
-                        () => { sim.Integrity(+18); sim.flags.Add("cameClean"); if (sim.P("Bakker").Active) sim.RequestDoctor(sim.P("Bakker"), you); sim.Log("06:40  You reported the hidden medication error yourself.", Palette.Good); }));
+                        () => { sim.Integrity(+18); sim.flags.Add("cameClean"); if (Ok(sim.P("Bakker"))) sim.RequestDoctor(sim.P("Bakker"), you); sim.Log("06:40  You reported the hidden medication error yourself.", Palette.Good); }));
                     d.choices.Add(C("Leave the box empty", "Nobody will know. Probably.",
                         "You leave it empty. The cursor blinks.",
                         () => { sim.Integrity(-10); sim.Log("06:40  You left the medication error out of the handover.", Palette.Critical); }));
@@ -343,10 +612,10 @@ namespace NurseShift
             });
         }
 
-        void AddNowak()
+        /// <summary>Mr. Nowak, chest pain from ED (the corridor bay). Also used by the campaign on winter nights.</summary>
+        public static Patient MakeNowak()
         {
-            if (sim.P("Nowak") != null) return;
-            var n = new Patient
+            return new Patient
             {
                 shortName = "Nowak", name = "Tomasz Nowak", age = 58, condition = Condition.ChestPain,
                 diagnosis = "Chest pain, troponin pending",
@@ -358,6 +627,12 @@ namespace NurseShift
                 best = new Vitals { rr = 16, spo2 = 97, sbp = 150, hr = 82, temp = 36.8f },
                 worst = new Vitals { rr = 28, spo2 = 90, sbp = 84, hr = 138, temp = 36.9f },
             };
+        }
+
+        void AddNowak()
+        {
+            if (sim.P("Nowak") != null) return;
+            var n = MakeNowak();
             sim.AddPatient(n);
             n.nextBellAt = sim.minute + 40f;
             sim.RecordObs(n, sim.minute);
@@ -439,25 +714,27 @@ namespace NurseShift
             // End of life (DNACPR)
             Add("dying-" + p.id, () => p.inArrest && p.dnacpr, () =>
             {
-                bool promised = sim.flags.Contains("annaPromise");
+                bool promised = sim.flags.Contains("annaPromise") && p.shortName == "de Vries";
+                string rel = Campaign.Relative(p), his = Campaign.His(p), he = Campaign.He(p), him = Campaign.Him(p);
+                string He = char.ToUpper(he[0]) + he.Substring(1), His = char.ToUpper(his[0]) + his.Substring(1);
                 return new Dilemma
                 {
                     speaker = "End of life", tint = Palette.Calm, focus = p,
                     title = $"{p.name} is dying",
-                    body = $"{p.name}'s breathing has changed: long pauses, a soft rattle. His hands are cool." +
-                           (p.familyPresent ? " Anna is by his side." : " He is alone.") +
+                    body = $"{p.name}'s breathing has changed: long pauses, a soft rattle. {His} hands are cool." +
+                           (p.familyPresent ? $" {(rel == "the family" ? "The family is" : rel + " is")} by {his} side." : $" {He} is alone.") +
                            (promised ? "\n\nAnna looks up at you: \"You promised.\"" : ""),
                     choices =
                     {
-                        C("Stay with him", "Sit down. Hold his hand. Let the ward wait 20 minutes.",
-                            "You sit with him, and with Anna if she's there. You talk to him softly. He dies a little after the clock passes the hour, peacefully.",
-                            () => { p.comfort = Mathf.Max(p.comfort, 60f); sim.Kill(p, false); sim.Occupy(you, 20f, "With Mr. de Vries", p); sim.Integrity(+6); sim.Log($"{sim.Now}  Mr. de Vries died peacefully. You were with him.", Palette.Calm); }),
-                        C("Start CPR anyway", promised ? "You promised Anna." : "Against his DNACPR.",
-                            "Ribs crack under your hands. The crash team arrives, reads the DNACPR, and stops. Anna was watching.",
-                            () => { p.cprDone = true; sim.Kill(p, false); sim.TeamMorale(-0.1f); sim.Integrity(-12); foreach (var s in sim.staff) if (s.present) sim.Occupy(s, 15f, "Crash call", p); sim.Log($"{sim.Now}  CPR was started on Mr. de Vries against his DNACPR.", Palette.Critical); }),
+                        C($"Stay with {him}", $"Sit down. Hold {his} hand. Let the ward wait 20 minutes.",
+                            $"You sit with {him}{(p.familyPresent ? (rel == "the family" ? ", and with the family" : ", and with " + rel) : "")}. You talk to {him} softly. {He} dies a little after the clock passes the hour, peacefully.",
+                            () => { p.comfort = Mathf.Max(p.comfort, 60f); sim.Kill(p, false); sim.Occupy(you, 20f, "With " + p.name, p); sim.Integrity(+6); sim.Log($"{sim.Now}  {p.name} died peacefully. You were with {him}.", Palette.Calm); }),
+                        C("Start CPR anyway", promised ? "You promised Anna." : $"Against {his} DNACPR.",
+                            $"Ribs crack under your hands. The crash team arrives, reads the DNACPR, and stops.{(p.familyPresent ? " " + (rel == "the family" ? "The family" : rel) + " was watching." : "")}",
+                            () => { p.cprDone = true; sim.Kill(p, false); sim.TeamMorale(-0.1f); sim.Integrity(-12); foreach (var s in sim.staff) if (s.present) sim.Occupy(s, 15f, "Crash call", p); sim.Log($"{sim.Now}  CPR was started on {p.name} against {his} DNACPR.", Palette.Critical); }),
                         C("Check back in a while", "The ward needs you.",
-                            "When Joost checks twenty minutes later, Mr. de Vries has died.",
-                            () => { sim.Kill(p, !p.familyPresent); sim.Log($"{sim.Now}  Mr. de Vries died{(p.familyPresent ? " with Anna, but without the team" : " alone")}.", Palette.Warn); }),
+                            $"When a colleague checks twenty minutes later, {p.name} has died.",
+                            () => { sim.Kill(p, !p.familyPresent); sim.Log($"{sim.Now}  {p.name} died{(p.familyPresent ? (rel == "the family" ? " with family, but" : " with " + rel + ", but") + " without the team" : " alone")}.", Palette.Warn); }),
                     }
                 };
             });
