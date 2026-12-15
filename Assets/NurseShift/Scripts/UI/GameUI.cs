@@ -91,7 +91,7 @@ namespace NurseShift
             var logo = UIKit.Text(bar.transform, "<b>NURSE</b><color=" + UIKit.Hex(Palette.Accent) + ">SHIFT</color>", 30, Palette.Text, TextAlignmentOptions.Left);
             logo.characterSpacing = 6;
             logo.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(26, 26), new Vector2(360, -6));
-            var sub = UIKit.Text(bar.transform, "Ward 4B  |  Night shift  |  You are the nurse in charge", 15, Palette.TextDim, TextAlignmentOptions.Left);
+            var sub = UIKit.Text(bar.transform, "Ward 4B  |  " + (ShiftSim.StartHour == 7 ? "Day shift" : "Night shift") + "  |  You are the nurse in charge", 15, Palette.TextDim, TextAlignmentOptions.Left);
             sub.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(28, 4), new Vector2(520, -44));
 
             clockText = UIKit.Text(bar.transform, "23:00", 44, Palette.Text, TextAlignmentOptions.Center, FontStyles.Bold);

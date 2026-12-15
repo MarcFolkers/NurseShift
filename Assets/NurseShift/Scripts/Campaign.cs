@@ -93,6 +93,7 @@ namespace NurseShift
         /// <summary>The career night being played in this scene, 0 = free shift.</summary>
         public static int CurrentNight { get; private set; }
         public static bool InCareerNight => CurrentNight > 0;
+        public static bool CareerQueued => queuedNight > 0;
         public static NightResult LastResult { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

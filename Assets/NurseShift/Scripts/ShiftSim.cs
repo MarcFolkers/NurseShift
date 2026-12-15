@@ -9,7 +9,7 @@ namespace NurseShift
     public class ShiftSim
     {
         public const float ShiftLength = 480f; // 23:00 -> 07:00
-        public const int StartHour = 23;
+        public static int StartHour = 23;   // 7 for the day shift (set by GameBootstrap)
 
         public float minute;
         public float speed = 1f / 3f;     // game minutes per real second (1 minute every 3 seconds)
@@ -146,7 +146,7 @@ namespace NurseShift
                 p.severity += p.trend * 3.5f;
                 p.nextBellAt = 20f + Rand() * 70f;
             }
-            Log("23:00  You take charge of Ward 4B: 6 patients, 3 colleagues, 1 doctor for the whole hospital.", Palette.Calm);
+            Log(Now + "  You take charge of Ward 4B: 6 patients, 3 colleagues, 1 doctor for the whole hospital.", Palette.Calm);
         }
 
         public void AddStaff(Staff s)

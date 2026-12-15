@@ -60,8 +60,10 @@ namespace NurseShift
             Mats.Init(litMaterial, litEmissiveMaterial, unlitMaterial, unlitTransparentMaterial, particleMaterial);
             UIKit.Init(font);
 
+            ShiftSim.StartHour = DayNight.IsDay && !Campaign.CareerQueued ? 7 : 23;
             sim = new ShiftSim();
             sim.Setup();
+            Campaign.ApplyTo(sim);
             dilemmas = new Dilemmas(sim);
 
             BuildCamera();
@@ -77,6 +79,9 @@ namespace NurseShift
             ward = new GameObject("World").AddComponent<WardView>();
             ward.transform.SetParent(transform, false);
             ward.Init(sim);
+            DayNight.Apply(ward.root, Campaign.InCareerNight ? TimeOfDay.Night : DayNight.Mode);
+            AmbientNpcs.DayMode = DayNight.IsDay && !Campaign.InCareerNight;
+            AmbientNpcs.Install(ward.root, sim, sim.Say);
 
             var pgo = new GameObject("Player (charge nurse)");
             pgo.transform.SetParent(transform, false);
@@ -105,10 +110,21 @@ namespace NurseShift
             modal.Init(sim, audioFx);
             report = canvas.gameObject.AddComponent<ReportScreen>();
             title = canvas.gameObject.AddComponent<TitleScreen>();
-            title.Show(canvas.transform, BeginShift);
+            if (Campaign.InCareerNight)
+            {
+                var cui = CampaignUI.On(canvas.transform);
+                cui.Init(audioFx);
+                cui.ShowNightIntro(canvas.transform, BeginShift);
+            }
+            else
+            {
+                title.Show(canvas.transform, BeginShift);
+                DayNight.BuildTitleToggle(title.root, new Vector2(520, -300), m => { DayNight.Apply(ward.root, m); ShiftSim.StartHour = m == TimeOfDay.Day ? 7 : 23; AmbientNpcs.DayMode = m == TimeOfDay.Day; audioFx.Play("click"); });
+            }
 
             sim.Toast += (msg, c) => { if (waitUntil > 0 && (c == Palette.Critical || c == Palette.Accent || c == Palette.High)) StopWait(); };
             WorldInteractions.Create(this, ward, sim);
+            Telemetry.Install(ward, sim, canvas.transform);
         }
 
         void BuildCamera()
@@ -212,7 +228,7 @@ namespace NurseShift
             dilemmaCooldown = 1.0f;
         }
 
-        public bool UiOpen => !started || reportShown || modal.Open || menu.Open || pause.Open || board.boardOpen;
+        public bool UiOpen => !started || reportShown || modal.Open || menu.Open || pause.Open || board.boardOpen || TelemetryOverlay.IsOpen;
         bool Working => sim.Charge.task != null;
 
         // F8: inspection camera that cycles through beds, colleagues and you (for screenshots); F7: next angle; F9: back to normal
@@ -324,7 +340,7 @@ namespace NurseShift
             }
 
             // ---- dilemmas
-            if (!modal.Open && !menu.Open && !pause.Open && !board.boardOpen && !reportShown)
+            if (!modal.Open && !menu.Open && !pause.Open && !board.boardOpen && !reportShown && !TelemetryOverlay.IsOpen)
             {
                 dilemmaCooldown -= Time.deltaTime;
                 if (dilemmaCooldown <= 0f)
@@ -426,7 +442,7 @@ namespace NurseShift
             ShowMenu($"Observations  ·  {sim.Now}", p.name, body, items, Palette.ForNews(p.observedNews));
         }
 
-        void Restart() => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        void Restart() { Campaign.RequeueCurrent(); SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); }
 
         void Quit()
         {
