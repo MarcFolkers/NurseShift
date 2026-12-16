@@ -250,8 +250,8 @@ namespace NurseShift
             if (!p.Active) return L.T("This patient is no longer on the ward");
             if (k == TaskKind.Treat && !p.planPrescribed) return L.T("No treatment prescribed yet - escalate to the doctor first");
             if (k == TaskKind.Treat && p.treated) return L.T("Treatment already given");
-            if (k == TaskKind.Escalate && p.doctorRequested && !p.planPrescribed) return L.T("The doctor is already on the way");
-            if (k == TaskKind.Escalate && p.planPrescribed) return L.T("The doctor has already reviewed this patient");
+            if (k == TaskKind.Escalate && p.sitPending) return L.T("The rapid response team is already on the way");
+            if (k == TaskKind.Escalate && DoctorPending(p) && !(p.hasObs && p.observedNews >= 7 && !p.dnacpr && CanCallSit(p))) return L.T("The doctor is already on the way");
             if (staff.Any(o => o.task != null && o.task.patient == p && o.task.kind == k)) return L.T("Someone is already doing that");
             return null;
         }
@@ -344,13 +344,24 @@ namespace NurseShift
             Changed(s);
         }
 
+        /// <summary>A doctor's review has been asked for and has not happened yet.</summary>
+        public bool DoctorPending(Patient p) => p.doctorRequested && p.doctorArrivesAt < float.MaxValue * 0.5f;
+
+        /// <summary>The rapid response team can always be called, unless it is already on its way (DNACPR asks for a confirmation first).</summary>
+        public bool CanCallSit(Patient p) => p != null && p.Active && !p.sitPending && !p.inArrest;
+
         public void RequestDoctor(Patient p, Staff caller, bool rapid = false)
         {
-            if (p.doctorRequested && !rapid) return;
+            if (p.sitPending) return;
+            if (!rapid && DoctorPending(p) && !(p.hasObs && p.observedNews >= 7 && !p.dnacpr)) return;
+            bool wasPending = DoctorPending(p);
+            if (p.planPrescribed) p.reReview = true;   // called again: the patient got worse after the first review
             p.doctorRequested = true;
             if (rapid || (p.hasObs && p.observedNews >= 7 && !p.dnacpr))
             {
+                if (wasPending && !p.sitPending) doctorQueue = Mathf.Max(0, doctorQueue - 1);   // the SIT takes over the waiting review
                 p.rapidResponse = true;
+                p.sitPending = true;
                 p.doctorArrivesAt = minute + 6f;
                 Say(L.F("Rapid response team is running to {0}", p.name), Palette.Critical);
                 Log(L.F("{0}  Rapid response team called for {1} (NEWS {2}).", Now, p.name, p.observedNews), Palette.High);
@@ -367,22 +378,43 @@ namespace NurseShift
 
         void DoctorArrives(Patient p)
         {
+            bool again = p.reReview;
+            p.reReview = false;
+            AnswerTeleAlarm(p);   // the doctor or the team is at the bedside
             p.planPrescribed = true;
             p.doctorArrivesAt = float.MaxValue;
-            if (!p.rapidResponse) doctorQueue = Mathf.Max(0, doctorQueue - 1);
-            if (p.rapidResponse)
+            if (p.sitPending)
             {
-                // The rapid response team starts treatment on the spot
-                GiveTreatment(p, null);
+                p.sitPending = false;
+                p.sitCalls++;
+                // The rapid response team starts treatment on the spot; called again, they step it up
+                if (p.treated) Rescue(p, 0.14f);
+                else GiveTreatment(p, null);
                 RecordObs(p, minute);
-                Say(L.F("Rapid response team stabilised {0}", p.name), Palette.Good);
+                Say(again || p.sitCalls > 1 ? L.F("Rapid response team stepped up the treatment for {0}", p.name) : L.F("Rapid response team stabilised {0}", p.name), Palette.Good);
             }
             else
             {
-                Say(L.F("Dr. Kemal reviewed {0}: {1}", p.name, p.planText), Palette.Cyan);
+                doctorQueue = Mathf.Max(0, doctorQueue - 1);
+                if (again && p.treated)
+                {
+                    Rescue(p, 0.06f);
+                    Say(L.F("Dr. Kemal reviewed {0} again and changed the treatment", p.name), Palette.Cyan);
+                }
+                else Say(L.F("Dr. Kemal reviewed {0}: {1}", p.name, p.planText), Palette.Cyan);
                 Play("ping");
             }
             Changed(p);
+        }
+
+        /// <summary>A second line of treatment for a patient who got worse despite the first.</summary>
+        void Rescue(Patient p, float amount)
+        {
+            if (p.condition == Condition.Palliative) { p.comfort = Mathf.Max(p.comfort, 90f); return; }
+            p.severity = Mathf.Max(0.2f, p.severity - amount);
+            p.trend = Mathf.Min(p.trend, -0.12f);
+            p.extraTrend = Mathf.Min(p.extraTrend, 0.01f);
+            p.onHighFlow = false;
         }
 
         void GiveTreatment(Patient p, Staff s)
@@ -500,8 +532,8 @@ namespace NurseShift
                     }
                 }
 
-                if (p.doctorRequested && minute >= p.doctorArrivesAt && (!p.planPrescribed || (p.rapidResponse && !p.treated))
-                    && (p.rapidResponse || DoctorAtBed == null || DoctorAtBed(p) || minute > p.doctorArrivesAt + 15f)) DoctorArrives(p);
+                if (p.doctorRequested && minute >= p.doctorArrivesAt && (!p.planPrescribed || p.sitPending || p.reReview)
+                    && (p.sitPending || DoctorAtBed == null || DoctorAtBed(p) || minute > p.doctorArrivesAt + 15f)) DoctorArrives(p);
 
                 if (p.severity >= 0.97f && !p.inArrest)
                 {

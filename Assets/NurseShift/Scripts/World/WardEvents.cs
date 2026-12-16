@@ -614,7 +614,7 @@ namespace NurseShift
             {
                 if (!p.Active) continue;
                 if (p.hasObs && p.observedNews >= 5 && !p.treated) return true;
-                if (p.rapidResponse && !p.treated) return true;
+                if (p.sitPending) return true;
             }
             return false;
         }

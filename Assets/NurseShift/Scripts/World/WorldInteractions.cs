@@ -33,7 +33,7 @@ namespace NurseShift
                 // bedhead emergency button
                 var panel = WardLayout.BedPanels[Mathf.Clamp(p.bedIndex, 0, WardLayout.BedPanels.Length - 1)];
                 var em = SimpleInteractable.Make(root, "Emergency buzzer " + (p.bedIndex + 1), panel.pos + panel.face * 0.05f + Vector3.Cross(Vector3.up, panel.face) * 0.6f,
-                    () => p.Active && !p.rapidResponse ? $"<color={Hex(Palette.Critical)}>" + L.T("Emergency buzzer") + "</color>  ·  " + L.F("Bed {0}", p.bedIndex + 1) : null,
+                    () => sim.CanCallSit(p) ? $"<color={Hex(Palette.Critical)}>" + L.T("Emergency buzzer") + "</color>  ·  " + L.F("Bed {0}", p.bedIndex + 1) : null,
                     () =>
                     {
                         if (p.dnacpr)

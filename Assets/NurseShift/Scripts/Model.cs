@@ -114,6 +114,9 @@ namespace NurseShift
         public float callBellSince, nextBellAt;
 
         public bool doctorRequested, planPrescribed, treated, rapidResponse;
+        public bool sitPending;     // the rapid response team has been called and has not reached the bed yet
+        public bool reReview;       // the doctor was called again after an earlier review (the patient got worse)
+        public int sitCalls;        // how often the rapid response team came tonight
         public float doctorArrivesAt;
 
         public bool sitter, sedated, nearStation, fell, onHighFlow;

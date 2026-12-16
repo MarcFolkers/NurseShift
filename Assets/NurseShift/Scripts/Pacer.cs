@@ -62,9 +62,12 @@ namespace NurseShift
             foreach (var p in sim.patients)
             {
                 if (!p.Active) continue;
-                if (p.inArrest) return true;
-                if (p.rapidResponse && !p.treated) return true;
-                if (p.onTelemetry && p.teleLevel == 2 && !p.teleAcked) return true;
+                if (p.sitPending) return true;
+                // a patient who is dying as expected (palliative, DNACPR) is cared for, not an emergency:
+                // the team can still take breaks around them
+                bool expected = p.dnacpr || p.condition == Condition.Palliative;
+                if (p.inArrest && !expected) return true;
+                if (p.onTelemetry && p.teleLevel == 2 && !p.teleAcked && !expected) return true;
                 if (p.callBell) bells++;
             }
             return bells >= 2;

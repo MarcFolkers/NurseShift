@@ -106,7 +106,7 @@ namespace NurseShift
             foreach (var p in sim.patients)
             {
                 if (p == except || !p.Active || !p.doctorRequested || p.doctorArrivesAt >= float.MaxValue * 0.5f) continue;
-                if (p.planPrescribed && !(p.rapidResponse && !p.treated)) continue;
+                if (p.planPrescribed && !p.sitPending && !p.reReview) continue;
                 if (best == null || p.doctorArrivesAt < best.doctorArrivesAt) best = p;
             }
             return best;
@@ -124,7 +124,7 @@ namespace NurseShift
             if (sim.DoctorAtBed == null) sim.DoctorAtBed = p => DoctorWith == p;
             // the on-call doctor walks in for every review that is due (not counted against the quiet-ward cap)
             var due = NextDoctorPatient();
-            if (due != null && sim.minute >= due.doctorArrivesAt - (due.rapidResponse ? 6f : 8f))
+            if (due != null && sim.minute >= due.doctorArrivesAt - (due.sitPending ? 6f : 8f))
             {
                 if (!doctor) doctor = Get(AmbientKind.Doctor);
                 if (!doctor.gameObject.activeSelf) doctor.BeginVisit();
@@ -163,7 +163,7 @@ namespace NurseShift
                     Dispatch(AmbientKind.IcDoctor, p, 1, true);
                     Dispatch(AmbientKind.Colleague, p, 2, true);
                 }
-                else if (p.rapidResponse && p.doctorRequested && !p.treated && sim.minute >= p.doctorArrivesAt - 6f)
+                else if (p.sitPending && sim.minute >= p.doctorArrivesAt - 6f)
                 {
                     Dispatch(AmbientKind.SitNurse, p, 0, false);
                     Dispatch(AmbientKind.IcDoctor, p, 1, false);
@@ -723,7 +723,7 @@ namespace NurseShift
                 if (p == null || (last != null && p.doctorArrivesAt - sim.minute > 15f)) break;
                 last = p;
                 var slot = WardLayout.Beds[Mathf.Clamp(p.bedIndex, 0, WardLayout.Beds.Length - 1)];
-                bool rush = p.rapidResponse;
+                bool rush = p.sitPending;
                 if (rush) Say(L.F("Rapid response! Which bed - {0}?", Title(p)), Palette.Critical);
                 yield return RouteFast(slot.approach, NavGraph.Nodes[NavGraph.N(slot.approach)], rush ? 2.7f : 0f);
                 yield return Face(slot.pos);
@@ -732,7 +732,7 @@ namespace NurseShift
                 talkingAnim = true;
                 // examine until the sim has the review (it waits for him), with a safety cap
                 float t = 0f;
-                while (p.Active && !(p.planPrescribed && (!p.rapidResponse || p.treated)) && t < 60f)
+                while (p.Active && (!p.planPrescribed || p.sitPending || p.reReview) && t < 60f)
                 {
                     if (Pace > 0f) t += Time.deltaTime;
                     yield return null;
@@ -771,7 +771,7 @@ namespace NurseShift
             if (arrestCall) return p.inArrest || sim.minute - since < 4f;   // a short aftermath, then back to their own wards
             if (!p.Active) return false;
             if (kind == AmbientKind.Colleague) return p.teleLevel == 2 && !p.teleAcked && sim.minute - since < 25f;
-            return (p.rapidResponse && !p.treated) || sim.minute - since < 12f;
+            return p.sitPending || sim.minute - since < 12f;
         }
 
         IEnumerator EmergencyVisit()

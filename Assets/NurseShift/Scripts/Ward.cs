@@ -119,7 +119,7 @@ namespace NurseShift
                 {
                     if (b.room != kv.Key || !b.patient.Active) continue;
                     bell |= b.patient.callBell;
-                    crash |= b.patient.inArrest || (b.patient.rapidResponse && !b.patient.treated && b.patient.doctorRequested && sim.minute < b.patient.doctorArrivesAt);
+                    crash |= b.patient.inArrest || (b.patient.sitPending && sim.minute < b.patient.doctorArrivesAt);
                 }
                 if (kv.Key == "Side room 2" && sim.P("Vos") is Patient vos && vos.fell && vos.Active && !vos.planPrescribed) crash = true;
                 if (crash) Mats.SetGlow(kv.Value, Palette.Critical, Mathf.Sin(t * 10f) > 0 ? 6f : 0.3f);

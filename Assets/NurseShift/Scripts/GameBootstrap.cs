@@ -526,7 +526,7 @@ namespace NurseShift
             var items = new List<ActionMenu.Item>();
             string why = sim.CanAssign(sim.Charge, p, TaskKind.Escalate);
             items.Add(new ActionMenu.Item { label = L.T("Phone the doctor now (SBAR)"), hint = why ?? L.T("4 min on the phone"), enabled = why == null, act = () => DoPersonally(p, TaskKind.Escalate) });
-            if (!p.dnacpr && p.observedNews >= 7 && !p.rapidResponse)
+            if (!p.dnacpr && sim.CanCallSit(p))
                 items.Add(new ActionMenu.Item { label = L.T("Pull the emergency buzzer: rapid response"), hint = L.T("The team runs to this bed now"), act = () => sim.RequestDoctor(p, sim.Charge, true) });
             items.Add(new ActionMenu.Item { label = L.T("Back to the ward"), hint = "", act = null });
             ShowMenu(L.F("Observations  ·  {0}", sim.Now), p.name, body, items, Palette.ForNews(p.observedNews));

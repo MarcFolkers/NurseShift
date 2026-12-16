@@ -43,6 +43,9 @@ namespace NurseShift
             d["1 more note to find. It comes up during a shift."] = "Nog 1 leerkaart te vinden. Die komt tijdens een dienst voorbij.";
             d["{0} more notes to find. They come up during your shifts."] = "Nog {0} leerkaarten te vinden. Die komen tijdens je diensten voorbij.";
             d["Close"] = "Sluiten";
+            d["The rapid response team is already on the way"] = "Het SIT is al onderweg";
+            d["Rapid response team stepped up the treatment for {0}"] = "Het SIT heeft de behandeling van {0} opgeschaald";
+            d["Dr. Kemal reviewed {0} again and changed the treatment"] = "Dr. Kemal heeft {0} opnieuw beoordeeld en de behandeling aangepast";
             d["Priya, late shift"] = "Priya, late dienst";
             d["Priya, night nurse"] = "Priya, nachtdienst";
             d["Esc or Enter  close  ·  scroll to read"] = "Esc of Enter  sluiten  ·  scrol om te lezen";
