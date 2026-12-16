@@ -72,13 +72,13 @@ namespace NurseShift
 
             var band = UIKit.Panel(t, "Band", Palette.A(Palette.Cyan, 0.16f));
             band.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -48), Vector2.zero);
-            var k = UIKit.Text(band.transform, "CENTRAL MONITOR  ·  WARD 4B", 16, Palette.Cyan, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+            var k = UIKit.Text(band.transform, L.T("CENTRAL MONITOR  ·  WARD 4B"), 16, Palette.Cyan, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
             k.characterSpacing = 5;
             k.rectTransform.Fill(); k.rectTransform.offsetMin = new Vector2(36, 0);
-            var esc = UIKit.Text(band.transform, "E / ESC  close     TAB  ward board", 15, Palette.TextDim, TextAlignmentOptions.MidlineRight);
+            var esc = UIKit.Text(band.transform, L.T("E / ESC  close     TAB  ward board"), 15, Palette.TextDim, TextAlignmentOptions.MidlineRight);
             esc.rectTransform.Fill(); esc.rectTransform.offsetMax = new Vector2(-26, 0);
 
-            var title = UIKit.Text(t, "Telemetry", 34, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var title = UIKit.Text(t, L.T("Telemetry"), 34, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             title.rectTransform.Place(new Vector2(0, 1), new Vector2(0.5f, 1), new Vector2(40, -116), new Vector2(0, -62));
             clockText = UIKit.Text(t, "", 20, Palette.TextDim, TextAlignmentOptions.TopRight);
             clockText.rectTransform.Place(new Vector2(0.4f, 1), new Vector2(1, 1), new Vector2(0, -116), new Vector2(-40, -68));
@@ -94,9 +94,9 @@ namespace NurseShift
             }
 
             var legend = UIKit.Text(t,
-                $"<color={UIKit.Hex(Palette.Good)}>Green</color> monitored, quiet    <color={UIKit.Hex(Palette.Warn)}>Yellow</color> advisory    " +
-                $"<color={UIKit.Hex(Palette.Critical)}>Red</color> alarm: go and look - a messy trace may be movement or a loose probe    " +
-                "Live numbers never replace a full set of obs (NEWS2)",
+                "<color=" + UIKit.Hex(Palette.Good) + ">" + L.T("Green") + "</color> " + L.T("monitored, quiet") + "    <color=" + UIKit.Hex(Palette.Warn) + ">" + L.T("Yellow") + "</color> " + L.T("advisory") + "    " +
+                "<color=" + UIKit.Hex(Palette.Critical) + ">" + L.T("Red") + "</color> " + L.T("alarm: go and look - a messy trace may be movement or a loose probe") + "    " +
+                L.T("Live numbers never replace a full set of obs (NEWS2)"),
                 16, Palette.TextDim, TextAlignmentOptions.MidlineLeft);
             legend.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(40, 12), new Vector2(-40, 62));
 
@@ -215,7 +215,7 @@ namespace NurseShift
             if (texts)
             {
                 refresh = 0.25f;
-                clockText.text = $"<color={UIKit.Hex(Palette.Text)}><b>{sim.Now}</b></color>   ·   {sim.TelemetryInUse} of {sim.telemetrySlots} boxes in use   ·   time stands still while you read";
+                clockText.text = "<color=" + UIKit.Hex(Palette.Text) + "><b>" + sim.Now + "</b></color>   ·   " + L.F("{0} of {1} boxes in use   ·   time stands still while you read", sim.TelemetryInUse, sim.telemetrySlots);
             }
 
             for (int i = 0; i < tiles.Count; i++)
@@ -246,8 +246,8 @@ namespace NurseShift
                         u.values[j].color = col[j];
                         u.values[j].fontSize = v.monitored || v.summary ? (j == 0 ? 46 : 36) : (j == 0 ? 46 : 28);
                     }
-                    u.waveMsg.text = v.summary ? "Telemetry streams heart rate, saturation and breathing rate.\nIt cannot hear a patient call for help."
-                        : v.empty ? "" : v.inactive ? "" : !v.monitored ? "Not on telemetry\n<size=80%>you only know what the last obs told you</size>"
+                    u.waveMsg.text = v.summary ? L.T("Telemetry streams heart rate, saturation and breathing rate.\nIt cannot hear a patient call for help.")
+                        : v.empty ? "" : v.inactive ? "" : !v.monitored ? L.T("Not on telemetry\n<size=80%>you only know what the last obs told you</size>")
                         : v.live ? "" : v.status;
                 }
 

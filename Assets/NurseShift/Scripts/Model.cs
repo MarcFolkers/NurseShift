@@ -80,10 +80,10 @@ namespace NurseShift
 
         public static string Guidance(int news)
         {
-            if (news >= 7) return "EMERGENCY - call the rapid response team";
-            if (news >= 5) return "URGENT - doctor review within the hour";
-            if (news >= 3) return "Increase observations, inform nurse in charge";
-            return "Routine ward care";
+            if (news >= 7) return L.T("EMERGENCY - call the rapid response team");
+            if (news >= 5) return L.T("URGENT - doctor review within the hour");
+            if (news >= 3) return L.T("Increase observations, inform nurse in charge");
+            return L.T("Routine ward care");
         }
     }
 

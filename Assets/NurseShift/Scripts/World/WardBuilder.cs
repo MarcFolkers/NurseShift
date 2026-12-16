@@ -221,7 +221,7 @@ namespace NurseShift
             Build.Box(root, new Vector3(11.1f, H / 2, 0.55f), new Vector3(2f, H, 0.2f), Palette.Wall * 0.8f);
             Build.Box(root, new Vector3(11.1f, H / 2, 4.25f), new Vector3(2f, H, 0.2f), Palette.Wall * 0.8f);
             Blocker(new Vector3(12.1f, H / 2, 2.4f), new Vector3(0.2f, H, 3.6f), Layers.Walls);
-            Label(root, "LIFTS  >", new Vector3(12.0f, 2.1f, 2.4f), Vector3.left, 1.4f, Palette.Trim, 1.6f);
+            Label(root, L.T("LIFTS  >"), new Vector3(12.0f, 2.1f, 2.4f), Vector3.left, 1.4f, Palette.Trim, 1.6f);
 
             // room vinyl: each room gets its own tint, the change of colour sits under the door line like a real threshold
             void RoomFloor(string room, Color tint, float scale)
@@ -576,7 +576,7 @@ namespace NurseShift
             for (int i = 0; i < 7; i++) Build.Box(st, new Vector3(-2.0f + i * 0.13f, 1.2f, -3.37f), new Vector3(0.1f, 0.62f, 0.05f), Palette.Blankets[i]);
             Build.Box(st, new Vector3(1.0f, 1.6f, -3.43f), new Vector3(2.0f, 1.0f, 0.04f), Palette.Linen, default, 0.7f);
             Build.Box(st, new Vector3(1.0f, 1.6f, -3.45f), new Vector3(2.08f, 1.08f, 0.03f), Palette.Metal);
-            var wb = Label(st, "PATIENT STATUS", new Vector3(1.0f, 2.0f, -3.40f), Vector3.forward, 0.9f, Palette.Panel, 1.8f);
+            var wb = Label(st, L.T("PATIENT STATUS"), new Vector3(1.0f, 2.0f, -3.40f), Vector3.forward, 0.9f, Palette.Panel, 1.8f);
             for (int i = 0; i < 6; i++)
             {
                 Build.Box(st, new Vector3(0.15f, 1.85f - i * 0.12f, -3.405f), new Vector3(0.12f, 0.06f, 0.01f), Palette.Blankets[i]);
@@ -607,7 +607,7 @@ namespace NurseShift
             Build.Box(st, new Vector3(-0.5f, 2.6f, 0.6f), new Vector3(0.01f, 0.2f, 0.01f), Palette.Metal);
             Build.Box(st, new Vector3(0.5f, 2.6f, 0.6f), new Vector3(0.01f, 0.2f, 0.01f), Palette.Metal);
             annunciator = Label(st, "", new Vector3(0, 2.35f, 0.565f), Vector3.back, 1.3f, Palette.Accent, 1.2f);
-            var back = Label(st, "NURSES' STATION", new Vector3(0, 2.35f, 0.635f), Vector3.forward, 0.9f, Palette.Trim, 1.2f);
+            var back = Label(st, L.T("NURSES' STATION"), new Vector3(0, 2.35f, 0.635f), Vector3.forward, 0.9f, Palette.Trim, 1.2f);
         }
 
         // ================================================================== rooms
@@ -654,7 +654,7 @@ namespace NurseShift
 
             // --- SR2: orientation board and crash mats
             Build.Box(root, new Vector3(2.11f, 1.5f, 7.5f), new Vector3(0.04f, 0.6f, 0.9f), Palette.Linen);
-            Label(root, "TONIGHT\nTuesday\nWard 4B", new Vector3(2.08f, 1.5f, 7.5f), Vector3.left, 0.8f, Palette.Panel, 0.8f).rectTransform.sizeDelta = new Vector2(0.8f, 0.5f);
+            Label(root, L.T("TONIGHT\nTuesday\nWard 4B"), new Vector3(2.08f, 1.5f, 7.5f), Vector3.left, 0.8f, Palette.Panel, 0.8f).rectTransform.sizeDelta = new Vector2(0.8f, 0.5f);
             foreach (var sx in new[] { -0.95f, 0.95f })
                 Build.Box(root, new Vector3(sx, 0.02f, 9.3f), new Vector3(0.8f, 0.04f, 1.9f), Palette.Calm * 0.7f);
 
@@ -664,7 +664,7 @@ namespace NurseShift
             Build.Box(root, new Vector3(5.32f, 1.85f, 7.05f), new Vector3(0.4f, 0.7f, 5.4f), Palette.Linen * 0.9f);
             for (int i = 0; i < 6; i++) Build.Box(root, new Vector3(5.11f, 1.85f, 4.65f + i * 0.9f), new Vector3(0.02f, 0.66f, 0.02f), Palette.Metal);
             Build.Box(root, new Vector3(4.0f, 1.5f, 10.42f), new Vector3(0.6f, 0.6f, 0.06f), Palette.Critical * 0.8f); // CD cupboard
-            Label(root, "CD", new Vector3(4.0f, 1.55f, 10.38f), Vector3.back, 1.4f, Palette.Linen, 0.5f);
+            Label(root, L.T("CD"), new Vector3(4.0f, 1.55f, 10.38f), Vector3.back, L.NL ? 0.55f : 1.4f, Palette.Linen, 0.5f);
             Solid(Build.Box(root, new Vector3(2.7f, 0.43f, 9.9f), new Vector3(0.6f, 0.85f, 0.6f), Palette.Linen));
             Glow(root, new Vector3(2.7f, 0.75f, 9.59f), new Vector3(0.12f, 0.05f, 0.01f), Palette.Good, 1.5f);
             for (int i = 0; i < 3; i++) Build.Box(root, new Vector3(2.42f, 0.8f + i * 0.45f, 6.5f), new Vector3(0.35f, 0.03f, 2.4f), Palette.Metal);
@@ -780,9 +780,9 @@ namespace NurseShift
             CallDome("Corridor bay", new Vector3(-5.25f, 2.35f, -1.51f));
             // exit signs
             Glow(root, new Vector3(9.84f, 2.38f, 2.4f), new Vector3(0.02f, 0.16f, 0.5f), Palette.Good, 2.5f);
-            Label(root, "EXIT", new Vector3(9.82f, 2.38f, 2.4f), Vector3.left, 1.1f, Palette.Panel, 0.5f);
+            Label(root, L.T("EXIT"), new Vector3(9.82f, 2.38f, 2.4f), Vector3.left, L.NL ? 0.65f : 1.1f, Palette.Panel, 0.5f);
             Glow(root, new Vector3(-14.84f, 2.38f, 2.4f), new Vector3(0.02f, 0.16f, 0.6f), Palette.Good, 2.5f);
-            Label(root, "FIRE EXIT", new Vector3(-14.82f, 2.38f, 2.4f), Vector3.right, 0.9f, Palette.Panel, 0.6f);
+            Label(root, L.T("FIRE EXIT"), new Vector3(-14.82f, 2.38f, 2.4f), Vector3.right, L.NL ? 0.72f : 0.9f, Palette.Panel, 0.6f);
             // push bar on the fire door
             Build.Box(root, new Vector3(-14.82f, 1.0f, 2.4f), new Vector3(0.08f, 0.06f, 1.0f), Palette.Metal);
             // a wheelchair parked by the entrance for life
@@ -853,16 +853,16 @@ namespace NurseShift
 
         void BuildSigns()
         {
-            Sign("SIDE ROOM 1  ·  BED 6", new Vector3(-12.8f, 2.27f, 3.70f), Vector3.back, 1.05f, SignPatient);
-            Sign("BAY A  ·  BEDS 1 2 4 5", new Vector3(-4.6f, 2.62f, 3.70f), Vector3.back, 1.3f, SignPatient);
-            Sign("SIDE ROOM 2  ·  BED 3", new Vector3(0f, 2.27f, 3.70f), Vector3.back, 1.05f, SignPatient);
-            Sign("MEDICATION ROOM", new Vector3(3.9f, 2.27f, 3.70f), Vector3.back, 1.0f, SignMeds);
-            Sign("SLUICE / LINEN", new Vector3(7.1f, 2.27f, 3.70f), Vector3.back, 1.0f, SignSluice);
-            Sign("FAMILY ROOM", new Vector3(-12.8f, 2.27f, 1.10f), Vector3.forward, 1.0f, SignFamily);
-            Sign("BATHROOM", new Vector3(-8.6f, 2.27f, 1.10f), Vector3.forward, 1.0f, SignHygiene);
-            Sign("STAFF ROOM", new Vector3(4.7f, 2.27f, 1.10f), Vector3.forward, 1.0f, SignStaff);
-            Sign("WARD 4B  ·  ACUTE MEDICINE", new Vector3(10.17f, 2.45f, 2.4f), Vector3.right, 1.5f, SignHygiene);
-            Sign("BED 7", new Vector3(-6.91f, 2.25f, -0.3f), Vector3.right, 0.55f, SignPatient);
+            Sign(L.T("SIDE ROOM 1  ·  BED 6"), new Vector3(-12.8f, 2.27f, 3.70f), Vector3.back, 1.05f, SignPatient);
+            Sign(L.T("BAY A  ·  BEDS 1 2 4 5"), new Vector3(-4.6f, 2.62f, 3.70f), Vector3.back, 1.3f, SignPatient);
+            Sign(L.T("SIDE ROOM 2  ·  BED 3"), new Vector3(0f, 2.27f, 3.70f), Vector3.back, 1.05f, SignPatient);
+            Sign(L.T("MEDICATION ROOM"), new Vector3(3.9f, 2.27f, 3.70f), Vector3.back, 1.0f, SignMeds);
+            Sign(L.T("SLUICE / LINEN"), new Vector3(7.1f, 2.27f, 3.70f), Vector3.back, 1.0f, SignSluice);
+            Sign(L.T("FAMILY ROOM"), new Vector3(-12.8f, 2.27f, 1.10f), Vector3.forward, 1.0f, SignFamily);
+            Sign(L.T("BATHROOM"), new Vector3(-8.6f, 2.27f, 1.10f), Vector3.forward, 1.0f, SignHygiene);
+            Sign(L.T("STAFF ROOM"), new Vector3(4.7f, 2.27f, 1.10f), Vector3.forward, 1.0f, SignStaff);
+            Sign(L.T("WARD 4B  ·  ACUTE MEDICINE"), new Vector3(10.17f, 2.45f, 2.4f), Vector3.right, 1.5f, SignHygiene);
+            Sign(L.T("BED 7"), new Vector3(-6.91f, 2.25f, -0.3f), Vector3.right, 0.55f, SignPatient);
         }
 
         // ================================================================== bedheads

@@ -107,7 +107,7 @@ namespace NurseShift
 
             // ---- left column: the night
             var left = UIKit.Node("Left", root).Place(new Vector2(0, 0), new Vector2(0.43f, 1), new Vector2(120, 110), new Vector2(-30, -130));
-            var kick = UIKit.Text(left, $"NIGHT {n} OF {Campaign.Nights}  ·  {def.day.ToUpper()}", 18, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var kick = UIKit.Text(left, L.F("NIGHT {0} OF {1}  ·  {2}", n, Campaign.Nights, L.T(def.day).ToUpper()), 18, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             kick.characterSpacing = 8;
             kick.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -30), Vector2.zero);
 
@@ -119,13 +119,13 @@ namespace NurseShift
                 pip.rectTransform.At(new Vector2(0, 1), new Vector2(0, 1), new Vector2(i * 46, -46), new Vector2(38, 6));
             }
 
-            var title = UIKit.Text(left, def.title, 78, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var title = UIKit.Text(left, L.T(def.title), 78, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             title.lineSpacing = -12;
             title.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -250), new Vector2(0, -70));
-            var tag = UIKit.Text(left, def.tagline, 25, Palette.A(Palette.Text, 0.85f), TextAlignmentOptions.TopLeft, FontStyles.Italic);
+            var tag = UIKit.Text(left, L.T(def.tagline), 25, Palette.A(Palette.Text, 0.85f), TextAlignmentOptions.TopLeft, FontStyles.Italic);
             tag.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -340), new Vector2(0, -260));
 
-            var acuity = UIKit.Text(left, "ACUITY", 14, Palette.TextDim, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var acuity = UIKit.Text(left, L.T("ACUITY"), 14, Palette.TextDim, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             acuity.characterSpacing = 6;
             acuity.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -382), new Vector2(0, -360));
             for (int i = 0; i < 5; i++)
@@ -136,21 +136,21 @@ namespace NurseShift
             }
 
             var sb = new System.Text.StringBuilder();
-            sb.Append($"<color={UIKit.Hex(Palette.TextDim)}><b>TONIGHT</b></color>\n");
-            foreach (var t in def.tonight) sb.Append($"<color={UIKit.Hex(Palette.Accent)}>-</color>  {t}\n");
+            sb.Append($"<color={UIKit.Hex(Palette.TextDim)}><b>{L.T("TONIGHT")}</b></color>\n");
+            foreach (var t in def.tonight) sb.Append($"<color={UIKit.Hex(Palette.Accent)}>-</color>  {L.T(t)}\n");
             var ups = new List<string>();
             foreach (var u in Campaign.Upgrades)
             {
                 int lv = Campaign.Level(u.id);
-                if (lv > 0) ups.Add(u.maxLevel > 1 ? $"{u.name} {lv}" : u.name);
+                if (lv > 0) ups.Add(u.maxLevel > 1 ? L.T(u.name) + " " + lv : L.T(u.name));
             }
-            sb.Append($"\n<color={UIKit.Hex(Palette.TextDim)}><b>YOUR UPGRADES</b></color>\n");
-            sb.Append(ups.Count > 0 ? $"<color={UIKit.Hex(Palette.Cyan)}>{string.Join("  ·  ", ups)}</color>" : $"<color={UIKit.Hex(Palette.TextDim)}>None yet. Earn ward budget to buy them between nights.</color>");
+            sb.Append($"\n<color={UIKit.Hex(Palette.TextDim)}><b>{L.T("YOUR UPGRADES")}</b></color>\n");
+            sb.Append(ups.Count > 0 ? $"<color={UIKit.Hex(Palette.Cyan)}>{string.Join("  ·  ", ups)}</color>" : $"<color={UIKit.Hex(Palette.TextDim)}>{L.T("None yet. Earn ward budget to buy them between nights.")}</color>");
             var list = UIKit.Text(left, sb.ToString(), 20, Palette.Text, TextAlignmentOptions.TopLeft);
             list.lineSpacing = 10;
             list.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 1), new Vector2(0, 120), new Vector2(0, -415));
 
-            var career = UIKit.Text(left, $"Reputation: <b>{Campaign.CareerRank(Campaign.TotalStars)}</b>   ·   {Campaign.TotalStars} stars   ·   Lina's confidence {Campaign.Lina}/10   ·   Manager's trust {Campaign.Trust}/10", 15, Palette.TextDim, TextAlignmentOptions.BottomLeft);
+            var career = UIKit.Text(left, L.F("Reputation: <b>{0}</b>   ·   {1} stars   ·   Lina's confidence {2}/10   ·   Manager's trust {3}/10", Campaign.CareerRank(Campaign.TotalStars), Campaign.TotalStars, Campaign.Lina, Campaign.Trust), 15, Palette.TextDim, TextAlignmentOptions.BottomLeft);
             career.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 90), new Vector2(0, 116));
 
             var btnRow = UIKit.Node("Buttons", left).Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 0), new Vector2(0, 72));
@@ -166,8 +166,8 @@ namespace NurseShift
                 begin?.Invoke();
             };
             Action back = () => { Sfx("click"); Campaign.ToTitle(); };
-            var b1 = KeyBtn(btnRow, 0, "Take the handover   <size=15><color=#00000099>ENTER</color></size>", true, go, 400, 72, 23);
-            KeyBtn(btnRow, 0, "Title screen   <size=14><color=#FFFFFF66>ESC</color></size>", false, back, 230, 72, 18);
+            var b1 = KeyBtn(btnRow, 0, L.T("Take the handover") + "   <size=15><color=#00000099>ENTER</color></size>", true, go, 400, 72, 23);
+            KeyBtn(btnRow, 0, L.T("Title screen") + "   <size=14><color=#FFFFFF66>ESC</color></size>", false, back, 230, 72, 18);
             enter = go;
             esc = back;
 
@@ -201,7 +201,7 @@ namespace NurseShift
             stripe.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             stripe.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(12, 16), new Vector2(17, -16));
 
-            string kind = m.kind == "TEXT" ? "TEXT MESSAGE" : m.kind == "HANDOVER" ? "HANDOVER NOTE" : m.kind;
+            string kind = L.T(m.kind == "TEXT" ? "TEXT MESSAGE" : m.kind == "HANDOVER" ? "HANDOVER NOTE" : m.kind);
             var k = UIKit.Text(panel.transform, $"{kind}  <color={UIKit.Hex(Palette.TextDim)}>·  {m.from}</color>", 14, m.tint, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             k.characterSpacing = 3;
             if (!string.IsNullOrEmpty(m.subject))
@@ -229,18 +229,19 @@ namespace NurseShift
             int next = Campaign.NextNight;
             var def = Campaign.Def(next);
 
-            var kick = UIKit.Text(t, "BETWEEN SHIFTS  ·  WARD BUDGET", 15, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var kick = UIKit.Text(t, L.T("BETWEEN SHIFTS  ·  WARD BUDGET"), 15, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             kick.characterSpacing = 6;
             kick.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(50, -66), new Vector2(-50, -40));
-            var head = UIKit.Text(t, "Spend it on the ward", 46, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var head = UIKit.Text(t, L.T("Spend it on the ward"), 46, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             head.rectTransform.Place(new Vector2(0, 1), new Vector2(0.6f, 1), new Vector2(50, -130), new Vector2(0, -68));
-            var budget = UIKit.Text(t, $"<size=16><color={UIKit.Hex(Palette.TextDim)}>AVAILABLE</color></size>\nEUR {Campaign.Save.budget}", 44, Palette.Accent, TextAlignmentOptions.TopRight, FontStyles.Bold);
+            var budget = UIKit.Text(t, $"<size=16><color={UIKit.Hex(Palette.TextDim)}>{L.T("AVAILABLE")}</color></size>\nEUR {Campaign.Save.budget}", 44, Palette.Accent, TextAlignmentOptions.TopRight, FontStyles.Bold);
             budget.lineSpacing = -8;
             budget.rectTransform.Place(new Vector2(0.6f, 1), new Vector2(1, 1), new Vector2(0, -140), new Vector2(-50, -40));
 
             var nextLine = UIKit.Panel(t, "Next", Palette.A(Palette.PanelRaised, 0.9f));
             nextLine.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(50, -208), new Vector2(-50, -150));
-            var nl = UIKit.Text(nextLine.transform, $"<color={UIKit.Hex(Palette.Accent)}><b>NEXT  ·  NIGHT {next}, {def.day.ToUpper()}:  {def.title}</b></color>   <color={UIKit.Hex(Palette.TextDim)}>{def.tagline}</color>", 18, Palette.Text, TextAlignmentOptions.MidlineLeft);
+            string nextHead = L.F("NEXT  ·  NIGHT {0}, {1}:  {2}", next, L.T(def.day).ToUpper(), L.T(def.title));
+            var nl = UIKit.Text(nextLine.transform, $"<color={UIKit.Hex(Palette.Accent)}><b>{nextHead}</b></color>   <color={UIKit.Hex(Palette.TextDim)}>{L.T(def.tagline)}</color>", 18, Palette.Text, TextAlignmentOptions.MidlineLeft);
             nl.rectTransform.Fill(18);
 
             var grid = UIKit.Node("Grid", t).Place(new Vector2(0, 0), new Vector2(1, 1), new Vector2(50, 128), new Vector2(-50, -228));
@@ -264,7 +265,7 @@ namespace NurseShift
             }
 
             var foot = UIKit.Node("Footer", t).Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(50, 34), new Vector2(-50, 104));
-            var hint = UIKit.Text(foot, $"Press <b>1-8</b> to buy  ·  <b>Enter</b> to start the night  ·  Upgrades last the whole career (the bank HCA is for one night).  Total stars: <b>{Campaign.TotalStars}</b>", 16, Palette.TextDim, TextAlignmentOptions.MidlineLeft);
+            var hint = UIKit.Text(foot, L.F("Press <b>1-8</b> to buy  ·  <b>Enter</b> to start the night  ·  Upgrades last the whole career (the bank HCA is for one night).  Total stars: <b>{0}</b>", Campaign.TotalStars), 16, Palette.TextDim, TextAlignmentOptions.MidlineLeft);
             hint.rectTransform.Place(Vector2.zero, new Vector2(0.62f, 1), Vector2.zero, Vector2.zero);
             bool going = false;
             Action start = () =>
@@ -274,7 +275,7 @@ namespace NurseShift
                 Sfx("choose");
                 done?.Invoke();
             };
-            var sbtn = KeyBtn(foot, 0, $"Start night {next}   <size=15><color=#00000099>ENTER</color></size>", true, start, 0, 0, 23);
+            var sbtn = KeyBtn(foot, 0, L.F("Start night {0}", next) + "   <size=15><color=#00000099>ENTER</color></size>", true, start, 0, 0, 23);
             ((RectTransform)sbtn.transform).Place(new Vector2(0.66f, 0), new Vector2(1, 1), Vector2.zero, Vector2.zero);
             enter = start;
             if (animate) StartCoroutine(UIKit.Pop(outer, 0.5f, 0f, 0.94f));
@@ -292,18 +293,18 @@ namespace NurseShift
             var gt = UIKit.Text(ic.transform, u.glyph, 20, Palette.Panel, TextAlignmentOptions.Center, FontStyles.Bold);
             gt.rectTransform.Fill();
 
-            string lvText = u.consumable ? (lv > 0 ? "BOOKED" : "ONE NIGHT") : u.maxLevel > 1 ? $"LEVEL {lv}/{u.maxLevel}" : (lv > 0 ? "OWNED" : "PERMANENT");
+            string lvText = u.consumable ? (lv > 0 ? L.T("BOOKED") : L.T("ONE NIGHT")) : u.maxLevel > 1 ? L.F("LEVEL {0}/{1}", lv, u.maxLevel) : (lv > 0 ? L.T("OWNED") : L.T("PERMANENT"));
             var lvt = UIKit.Text(tile.transform, lvText, 13, maxed ? u.tint : Palette.TextDim, TextAlignmentOptions.TopRight, FontStyles.Bold);
             lvt.characterSpacing = 4;
             lvt.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(90, -44), new Vector2(-18, -20));
-            var name = UIKit.Text(tile.transform, u.name, 21, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var name = UIKit.Text(tile.transform, L.T(u.name), 21, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             name.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(20, -128), new Vector2(-18, -86));
-            var desc = UIKit.Text(tile.transform, u.desc, 15, Palette.A(Palette.Text, 0.72f), TextAlignmentOptions.TopLeft);
+            var desc = UIKit.Text(tile.transform, L.T(u.desc), 15, Palette.A(Palette.Text, 0.72f), TextAlignmentOptions.TopLeft);
             desc.lineSpacing = 4;
             desc.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 1), new Vector2(20, 72), new Vector2(-18, -124));
 
-            string label = maxed ? why : $"Buy   EUR {u.price}";
-            if (!maxed && !can) label = $"EUR {u.price}  <size=14>· need {u.price - Campaign.Save.budget} more</size>";
+            string label = maxed ? why : L.F("Buy   EUR {0}", u.price);
+            if (!maxed && !can) label = L.F("EUR {0}  <size=14>· need {1} more</size>", u.price, u.price - Campaign.Save.budget);
             var b = KeyBtn(tile.transform, maxed ? 0 : key, label, can, buy, 0, 0, 19);
             var brt = (RectTransform)b.transform;
             brt.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(16, 14), new Vector2(-16, 60));
@@ -325,13 +326,12 @@ namespace NurseShift
             outer.At(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1400, 940));
             var t = face.transform;
 
-            string ending = Campaign.Save.ending;
-            if (string.IsNullOrEmpty(ending)) ending = Campaign.BuildEnding();
+            string ending = Campaign.EndingText();
             int nl = ending.IndexOf('\n');
-            string title = nl > 0 ? ending.Substring(0, nl) : "Your week";
+            string title = nl > 0 ? ending.Substring(0, nl) : L.T("Your week");
             string body = nl > 0 ? ending.Substring(nl + 1) : ending;
 
-            var kick = UIKit.Text(t, "MONDAY, 09:00  ·  THE END OF YOUR FIRST WEEK", 15, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var kick = UIKit.Text(t, L.T("MONDAY, 09:00  ·  THE END OF YOUR FIRST WEEK"), 15, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             kick.characterSpacing = 6;
             kick.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(60, -76), new Vector2(-60, -50));
             var head = UIKit.Text(t, title, 60, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
@@ -343,18 +343,18 @@ namespace NurseShift
             // right: the week in stars
             var side = UIKit.Panel(t, "Week", Palette.A(Palette.PanelRaised, 0.9f));
             side.rectTransform.Place(new Vector2(0.63f, 0), new Vector2(1, 1), new Vector2(0, 130), new Vector2(-50, -90));
-            var rank = UIKit.Text(side.transform, $"<size=14><color={UIKit.Hex(Palette.TextDim)}>REPUTATION</color></size>\n{Campaign.CareerRank(Campaign.TotalStars)}", 36, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var rank = UIKit.Text(side.transform, $"<size=14><color={UIKit.Hex(Palette.TextDim)}>{L.T("REPUTATION")}</color></size>\n{Campaign.CareerRank(Campaign.TotalStars)}", 36, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             rank.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(26, -110), new Vector2(-20, -20));
             for (int i = 0; i < Campaign.Nights; i++)
             {
                 var d = Campaign.Def(i + 1);
                 float y = -130 - i * 50;
-                var l = UIKit.Text(side.transform, $"<color={UIKit.Hex(Palette.TextDim)}>{d.day.Substring(0, 3)}</color>  {d.title}", 17, Palette.Text, TextAlignmentOptions.MidlineLeft);
+                var l = UIKit.Text(side.transform, $"<color={UIKit.Hex(Palette.TextDim)}>{Campaign.DayShort(i + 1)}</color>  {L.T(d.title)}", 17, Palette.Text, TextAlignmentOptions.MidlineLeft);
                 l.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(26, y - 40), new Vector2(-130, y));
                 var s = Stars(side.transform, Campaign.Save.stars[i], 26, 4);
                 s.At(new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-24, y - 20), new Vector2(3 * 30, 28));
             }
-            var tot = UIKit.Text(side.transform, $"{Campaign.TotalStars} / {Campaign.Nights * 3} stars   ·   EUR {Campaign.Save.earnedTotal} earned", 16, Palette.TextDim, TextAlignmentOptions.BottomLeft, FontStyles.Bold);
+            var tot = UIKit.Text(side.transform, L.F("{0} / {1} stars   ·   EUR {2} earned", Campaign.TotalStars, Campaign.Nights * 3, Campaign.Save.earnedTotal), 16, Palette.TextDim, TextAlignmentOptions.BottomLeft, FontStyles.Bold);
             tot.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(26, 18), new Vector2(-20, 50));
 
             var row = UIKit.Node("Buttons", t).Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(60, 40), new Vector2(-50, 108));
@@ -362,8 +362,8 @@ namespace NurseShift
             hl.spacing = 16; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true;
             Action toTitle = () => { Sfx("choose"); done?.Invoke(); };
             Action again = () => { Sfx("choose"); Campaign.NewCareer(); };
-            KeyBtn(row, 1, "Back to the title", true, toTitle, 0, 0, 22);
-            KeyBtn(row, 2, "Start a new week (keep your badges)", false, again, 0, 0, 20);
+            KeyBtn(row, 1, L.T("Back to the title"), true, toTitle, 0, 0, 22);
+            KeyBtn(row, 2, L.T("Start a new week (keep your badges)"), false, again, 0, 0, 20);
             keys.Add(toTitle); keys.Add(again);
             enter = toTitle;
             StartCoroutine(UIKit.Pop(outer, 0.6f, 0.1f, 0.94f));
@@ -449,7 +449,7 @@ namespace NurseShift
             g.rectTransform.Fill();
             if (showName)
             {
-                var l = UIKit.Text(node, b.name, 11, earned ? Palette.Text : Palette.TextDim, TextAlignmentOptions.Top, FontStyles.Bold);
+                var l = UIKit.Text(node, L.T(b.name), 11, earned ? Palette.Text : Palette.TextDim, TextAlignmentOptions.Top, FontStyles.Bold);
                 l.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(-6, -size - 32), new Vector2(6, -size - 3));
             }
             return node;
@@ -492,7 +492,7 @@ namespace NurseShift
             line.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(30, -6), new Vector2(-30, -2));
             var t = panel.transform;
 
-            var kick = UIKit.Text(t, "YOUR CAREER", 14, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var kick = UIKit.Text(t, L.T("YOUR CAREER"), 14, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             kick.characterSpacing = 6;
             kick.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(30, -50), new Vector2(-30, -26));
 
@@ -500,15 +500,15 @@ namespace NurseShift
             {
                 var rank = UIKit.Text(t, Campaign.CareerRank(Campaign.TotalStars), 34, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
                 rank.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(30, -96), new Vector2(-30, -52));
-                string state = Campaign.WeekFinished ? "Week complete" : $"Next: night {Campaign.NextNight} of {Campaign.Nights}";
-                var sub = UIKit.Text(t, $"{state}   ·   {Campaign.TotalStars} stars   ·   EUR {s.budget}", 16, Palette.TextDim, TextAlignmentOptions.TopLeft);
+                string state = Campaign.WeekFinished ? L.T("Week complete") : L.F("Next: night {0} of {1}", Campaign.NextNight, Campaign.Nights);
+                var sub = UIKit.Text(t, L.F("{0}   ·   {1} stars   ·   EUR {2}", state, Campaign.TotalStars, s.budget), 16, Palette.TextDim, TextAlignmentOptions.TopLeft);
                 sub.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(30, -124), new Vector2(-30, -100));
                 for (int i = 0; i < Campaign.Nights; i++)
                 {
                     var d = Campaign.Def(i + 1);
                     bool played = i < s.night - 1;
                     float y = -140 - i * 33;
-                    var l = UIKit.Text(t, $"<color={UIKit.Hex(Palette.TextDim)}>{d.day.Substring(0, 3)}</color>  {d.title}", 16, played ? Palette.Text : Palette.A(Palette.TextDim, 0.7f), TextAlignmentOptions.MidlineLeft);
+                    var l = UIKit.Text(t, $"<color={UIKit.Hex(Palette.TextDim)}>{Campaign.DayShort(i + 1)}</color>  {L.T(d.title)}", 16, played ? Palette.Text : Palette.A(Palette.TextDim, 0.7f), TextAlignmentOptions.MidlineLeft);
                     l.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(30, y - 30), new Vector2(-130, y));
                     var st = Stars(t, played ? s.stars[i] : 0, 22, 3);
                     st.At(new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-30, y - 15), new Vector2(3 * 25, 24));
@@ -516,14 +516,14 @@ namespace NurseShift
             }
             else
             {
-                var intro = UIKit.Text(t, "<b>Your first week in charge</b>\nSeven nights on Ward 4B, Monday to Sunday. A story that remembers what you did. Earn stars and ward budget, buy upgrades for your ward, and see how your week ends.", 18, Palette.A(Palette.Text, 0.85f), TextAlignmentOptions.TopLeft);
+                var intro = UIKit.Text(t, "<b>" + L.T("Your first week in charge") + "</b>\n" + L.T("Seven nights on Ward 4B, Monday to Sunday. A story that remembers what you did. Earn stars and ward budget, buy upgrades for your ward, and see how your week ends."), 18, Palette.A(Palette.Text, 0.85f), TextAlignmentOptions.TopLeft);
                 intro.lineSpacing = 6;
                 intro.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(30, -380), new Vector2(-30, -62));
             }
 
             int have = 0;
             foreach (var b in Campaign.Badges) if (Campaign.HasBadge(b.id)) have++;
-            var bk = UIKit.Text(t, $"BADGES  <color={UIKit.Hex(Palette.Text)}>{have} / {Campaign.Badges.Length}</color>", 14, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var bk = UIKit.Text(t, L.T("BADGES") + $"  <color={UIKit.Hex(Palette.Text)}>{have} / {Campaign.Badges.Length}</color>", 14, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             bk.characterSpacing = 5;
             bk.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(30, 218), new Vector2(-30, 240));
             for (int i = 0; i < Campaign.Badges.Length; i++)
@@ -546,12 +546,12 @@ namespace NurseShift
             // stars and rank
             var st = Stars(t, r.stars, 62, 8);
             st.At(new Vector2(0, 1), new Vector2(0, 1), new Vector2(30, -54), new Vector2(3 * 70, 62));
-            var rk = UIKit.Text(t, $"<size=13><color={UIKit.Hex(Palette.TextDim)}>TONIGHT'S RATING</color></size>\n{r.rank}", 28, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var rk = UIKit.Text(t, $"<size=13><color={UIKit.Hex(Palette.TextDim)}>{L.T("TONIGHT'S RATING")}</color></size>\n{r.rank}", 28, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             rk.rectTransform.Place(new Vector2(0, 1), new Vector2(0.33f, 1), new Vector2(30, -170), new Vector2(0, -96));
 
             if (r.night > 0)
             {
-                var head = UIKit.Text(t, $"<size=13><color={UIKit.Hex(Palette.TextDim)}>WARD BUDGET</color></size>\n+EUR {r.earned}   <size=16><color={UIKit.Hex(Palette.TextDim)}>total EUR {r.budget}</color></size>", 30, Palette.Good, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+                var head = UIKit.Text(t, L.F("<size=13><color={0}>WARD BUDGET</color></size>\n+EUR {1}   <size=16><color={0}>total EUR {2}</color></size>", UIKit.Hex(Palette.TextDim), r.earned, r.budget), 30, Palette.Good, TextAlignmentOptions.TopLeft, FontStyles.Bold);
                 head.rectTransform.Place(new Vector2(0.34f, 1), new Vector2(0.68f, 1), new Vector2(0, -84), new Vector2(0, -18));
                 var lines = UIKit.Text(t, string.Join("\n", r.earnLines), 14, Palette.A(Palette.Text, 0.75f), TextAlignmentOptions.TopLeft);
                 lines.lineSpacing = 2;
@@ -559,19 +559,19 @@ namespace NurseShift
             }
             else
             {
-                var free = UIKit.Text(t, "<size=13><color=" + UIKit.Hex(Palette.TextDim) + ">FREE SHIFT</color></size>\nPlay a career to earn ward budget, buy upgrades and follow the story.", 18, Palette.Text, TextAlignmentOptions.TopLeft);
+                var free = UIKit.Text(t, "<size=13><color=" + UIKit.Hex(Palette.TextDim) + ">" + L.T("FREE SHIFT") + "</color></size>\n" + L.T("Play a career to earn ward budget, buy upgrades and follow the story."), 18, Palette.Text, TextAlignmentOptions.TopLeft);
                 free.rectTransform.Place(new Vector2(0.34f, 0), new Vector2(0.68f, 1), new Vector2(0, 16), new Vector2(0, -18));
             }
 
             // badges
-            var bt = UIKit.Text(t, r.newBadges.Count > 0 ? "NEW BADGES" : "NO NEW BADGES TONIGHT", 13, r.newBadges.Count > 0 ? Palette.Accent : Palette.TextDim, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var bt = UIKit.Text(t, r.newBadges.Count > 0 ? L.T("NEW BADGES") : L.T("NO NEW BADGES TONIGHT"), 13, r.newBadges.Count > 0 ? Palette.Accent : Palette.TextDim, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             bt.characterSpacing = 4;
             bt.rectTransform.Place(new Vector2(0.7f, 1), new Vector2(1, 1), new Vector2(0, -40), new Vector2(-20, -18));
             if (r.newBadges.Count == 0)
             {
                 int have = 0;
                 foreach (var b in Campaign.Badges) if (Campaign.HasBadge(b.id)) have++;
-                var hint = UIKit.Text(t, $"{have} of {Campaign.Badges.Length} collected. Try for one you don't have yet:\n<color={UIKit.Hex(Palette.Text)}>{NextBadgeHint()}</color>", 15, Palette.TextDim, TextAlignmentOptions.TopLeft);
+                var hint = UIKit.Text(t, L.F("{0} of {1} collected. Try for one you don't have yet:", have, Campaign.Badges.Length) + $"\n<color={UIKit.Hex(Palette.Text)}>{NextBadgeHint()}</color>", 15, Palette.TextDim, TextAlignmentOptions.TopLeft);
                 hint.rectTransform.Place(new Vector2(0.7f, 0), new Vector2(1, 1), new Vector2(0, 16), new Vector2(-20, -46));
             }
             for (int i = 0; i < r.newBadges.Count && i < 8; i++)
@@ -586,8 +586,8 @@ namespace NurseShift
             if (r.inspection)
             {
                 var ins = UIKit.Text(content, r.inspectionPassed
-                    ? $"<color={UIKit.Hex(Palette.Good)}><b>INSPECTION PASSED.</b></color>  Mr. de Wit's report: \"An honest, safe ward with a team that speaks up.\""
-                    : $"<color={UIKit.Hex(Palette.Critical)}><b>INSPECTION: REQUIRES IMPROVEMENT.</b></color>  Mr. de Wit's report lists concerns about safety, honesty or staffing on 4B.", 18, Palette.Text, TextAlignmentOptions.TopLeft);
+                    ? $"<color={UIKit.Hex(Palette.Good)}><b>{L.T("INSPECTION PASSED.")}</b></color>  " + L.T("Mr. de Wit's report: \"An honest, safe ward with a team that speaks up.\"")
+                    : $"<color={UIKit.Hex(Palette.Critical)}><b>" + L.T("INSPECTION: REQUIRES IMPROVEMENT.") + "</b></color>  " + L.T("Mr. de Wit's report lists concerns about safety, honesty or staffing on 4B."), 18, Palette.Text, TextAlignmentOptions.TopLeft);
                 ins.rectTransform.sizeDelta = new Vector2(0, 30);
             }
         }
@@ -595,8 +595,8 @@ namespace NurseShift
         static string NextBadgeHint()
         {
             foreach (var b in Campaign.Badges)
-                if (!Campaign.HasBadge(b.id)) return $"{b.name}: {b.desc}";
-            return "You have them all. Matron would be proud.";
+                if (!Campaign.HasBadge(b.id)) return L.T(b.name) + ": " + L.T(b.desc);
+            return L.T("You have them all. Matron would be proud.");
         }
     }
 }

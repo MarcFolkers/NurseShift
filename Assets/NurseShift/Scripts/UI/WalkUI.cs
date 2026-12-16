@@ -59,7 +59,7 @@ namespace NurseShift
             var k = UIKit.Text(band.transform, kicker.ToUpper(), 16, tint, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
             k.characterSpacing = 5;
             k.rectTransform.Fill(); k.rectTransform.offsetMin = new Vector2(36, 0);
-            var esc = UIKit.Text(band.transform, "ESC  close", 15, Palette.TextDim, TextAlignmentOptions.MidlineRight);
+            var esc = UIKit.Text(band.transform, L.T("ESC  close"), 15, Palette.TextDim, TextAlignmentOptions.MidlineRight);
             esc.rectTransform.Fill(); esc.rectTransform.offsetMax = new Vector2(-26, 0);
 
             var tt = UIKit.Text(t, title, 34, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
@@ -185,7 +185,7 @@ namespace NurseShift
             var bar = UIKit.Bar(tk.transform, Palette.A(Palette.PanelLine, 0.9f), Palette.Cyan, out taskFill);
             bar.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(30, 18), new Vector2(-30, 28));
 
-            hints = UIKit.Text(root, "<b>WASD</b> walk   <b>Mouse</b> look   <b>Shift</b> brisk   <b>E</b> use   <b>Tab</b> ward board   <b>V</b> camera   <b>Esc</b> pause", 17, Palette.A(Palette.TextDim, 0.9f), TextAlignmentOptions.BottomLeft);
+            hints = UIKit.Text(root, L.T("<b>WASD</b> walk   <b>Mouse</b> look   <b>Shift</b> brisk   <b>E</b> use   <b>Tab</b> ward board   <b>V</b> camera   <b>Esc</b> pause"), 17, Palette.A(Palette.TextDim, 0.9f), TextAlignmentOptions.BottomLeft);
             hints.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(26, 16), new Vector2(-26, 50));
         }
 
@@ -208,23 +208,23 @@ namespace NurseShift
             if (sim == null) return;
             clock.text = sim.Now;
             float left = ShiftSim.ShiftLength - sim.minute;
-            until.text = $"{Mathf.FloorToInt(left / 60)}h {Mathf.FloorToInt(left % 60):00}m until " + ShiftSim.NextTeam;
+            until.text = L.F("{0}h {1:00}m until {2}", Mathf.FloorToInt(left / 60), Mathf.FloorToInt(left % 60), ShiftSim.NextTeam);
             state.text = stateText;
 
             var lines = new List<string>();
             foreach (var p in sim.patients.Where(p => p.Active))
             {
-                string bed = $"Bed {p.bedIndex + 1} {p.name}";
-                if (p.inArrest) lines.Add($"<color={UIKit.Hex(Palette.Critical)}><b>CARDIAC ARREST</b>  {bed}</color>");
-                else if (p.fell && !p.planPrescribed && p.condition == Condition.HipDelirium) lines.Add($"<color={UIKit.Hex(Palette.Critical)}>Fallen  {bed}</color>");
-                else if (p.callBell) lines.Add($"<color={UIKit.Hex(Palette.Accent)}>Call bell</color>  {bed}  <color={UIKit.Hex(Palette.TextDim)}>{Mathf.RoundToInt(sim.minute - p.callBellSince)} min</color>");
-                if (p.planPrescribed && !p.treated && !p.dead) lines.Add($"<color={UIKit.Hex(Palette.High)}>Give treatment</color>  {bed}");
+                string bed = L.F("Bed {0} {1}", p.bedIndex + 1, p.name);
+                if (p.inArrest) lines.Add("<color=" + UIKit.Hex(Palette.Critical) + "><b>" + L.T("CARDIAC ARREST") + "</b>  " + bed + "</color>");
+                else if (p.fell && !p.planPrescribed && p.condition == Condition.HipDelirium) lines.Add("<color=" + UIKit.Hex(Palette.Critical) + ">" + L.F("Fallen  {0}", bed) + "</color>");
+                else if (p.callBell) lines.Add("<color=" + UIKit.Hex(Palette.Accent) + ">" + L.T("Call bell") + "</color>  " + bed + "  <color=" + UIKit.Hex(Palette.TextDim) + ">" + L.F("{0} min", Mathf.RoundToInt(sim.minute - p.callBellSince)) + "</color>");
+                if (p.planPrescribed && !p.treated && !p.dead) lines.Add("<color=" + UIKit.Hex(Palette.High) + ">" + L.T("Give treatment") + "</color>  " + bed);
             }
             foreach (var p in sim.patients.Where(p => p.Active && p.doctorRequested && !p.planPrescribed && p.doctorArrivesAt < 9000f))
-                lines.Add($"<color={UIKit.Hex(Palette.Cyan)}>Doctor due {ShiftSim.Clock(p.doctorArrivesAt)}</color>  {p.name}");
+                lines.Add("<color=" + UIKit.Hex(Palette.Cyan) + ">" + L.F("Doctor due {0}", ShiftSim.Clock(p.doctorArrivesAt)) + "</color>  " + p.name);
             var stale = sim.patients.Where(p => p.Active && p.ObsStale(sim.minute)).ToList();
-            if (stale.Count > 0) lines.Add($"<color={UIKit.Hex(Palette.TextDim)}>Obs out of date: {string.Join(", ", stale.Select(p => p.bedIndex + 1))}</color>");
-            if (lines.Count == 0) lines.Add($"<color={UIKit.Hex(Palette.TextDim)}>The ward is quiet. For now.</color>");
+            if (stale.Count > 0) lines.Add("<color=" + UIKit.Hex(Palette.TextDim) + ">" + L.F("Obs out of date: {0}", string.Join(", ", stale.Select(p => p.bedIndex + 1))) + "</color>");
+            if (lines.Count == 0) lines.Add("<color=" + UIKit.Hex(Palette.TextDim) + ">" + L.T("The ward is quiet. For now.") + "</color>");
             objectives.text = string.Join("\n", lines.Take(8));
             var box = (RectTransform)objectives.transform.parent;
             box.sizeDelta = new Vector2(520, objectives.preferredHeight + 36);
@@ -243,18 +243,18 @@ namespace NurseShift
             root = UIKit.Node("Pause", canvas).Fill();
             var dim = root.gameObject.AddComponent<Image>();
             dim.color = Palette.A(Palette.Black, 0.78f);
-            var title = UIKit.Text(root, "Paused", 72, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var title = UIKit.Text(root, L.T("Paused"), 72, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             title.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(140, 365), new Vector2(700, 100));
             var help = UIKit.Text(root,
-                "<b>How the night works</b>\n" +
-                "Walk the ward. You <i>see</i> your patients (breathing, restlessness, call-bell lights), but you only <i>know</i> their numbers when someone takes observations.\n\n" +
-                "Do things yourself at the bedside (E), or delegate from the ward board (Tab). Colleagues get tired, and tired people make mistakes.\n\n" +
-                "Time runs at one minute every three seconds. It stops while you read, and runs fast while you work.\n\n" +
-                "<b>NEWS2</b>  5-6: urgent review.  7+: emergency response.\n<b>DNACPR</b>  Do not attempt CPR.  <b>SBAR</b>  Situation, Background, Assessment, Recommendation.",
+                "<b>" + (ShiftSim.StartHour == 7 ? L.T("How the shift works") : L.T("How the night works")) + "</b>\n" +
+                L.T("Walk the ward. You <i>see</i> your patients (breathing, restlessness, call-bell lights), but you only <i>know</i> their numbers when someone takes observations.") + "\n\n" +
+                L.T("Do things yourself at the bedside (E), or delegate from the ward board (Tab). Colleagues get tired, and tired people make mistakes.") + "\n\n" +
+                L.T("Time runs at one minute every three seconds. It stops while you read, and runs fast while you work.") + "\n\n" +
+                L.T("<b>NEWS2</b>  5-6: urgent review.  7+: emergency response.") + "\n" + L.T("<b>DNACPR</b>  Do not attempt CPR.  <b>SBAR</b>  Situation, Background, Assessment, Recommendation."),
                 21, Palette.A(Palette.Text, 0.85f));
             help.lineSpacing = 6;
             help.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(140, 40), new Vector2(820, 520));
-            string[] labels = { "Resume", "Restart the shift", "Quit" };
+            string[] labels = { L.T("Resume"), L.T("Restart the shift"), L.T("Quit") };
             Action[] acts = { () => { Close(); resume?.Invoke(); }, restart, quit };
             for (int i = 0; i < 3; i++)
             {

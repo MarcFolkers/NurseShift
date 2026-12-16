@@ -37,41 +37,41 @@ namespace NurseShift
             var root = ward.root;
 
             SimpleInteractable.Make(root, "Fridge", new Vector3(2.7f, 1.0f, 9.45f),
-                () => sim.flags.Contains("job:fridge") ? "Drug fridge <color=" + Hex(Palette.Good) + ">(logged)</color>" : "Log the drug fridge temperature",
+                () => sim.flags.Contains("job:fridge") ? L.T("Drug fridge") + " <color=" + Hex(Palette.Good) + ">" + L.T("(logged)") + "</color>" : L.T("Log the drug fridge temperature"),
                 () =>
                 {
-                    if (sim.flags.Contains("job:fridge")) { sim.Say("Logged: 4.2 °C, between 2 and 8. All good.", Palette.Good); return; }
+                    if (sim.flags.Contains("job:fridge")) { sim.Say(L.T("Logged: 4.2 °C, between 2 and 8. All good."), Palette.Good); return; }
                     sim.flags.Add("job:fridge");
-                    sim.Occupy(sim.Charge, 3, "Logging the fridge temperature");
+                    sim.Occupy(sim.Charge, 3, L.T("Logging the fridge temperature"));
                     sim.Integrity(1.5f);
-                    sim.Say("Fridge 4.2 °C. Logged and signed. Insulin and antibiotics are safe.", Palette.Good);
-                    sim.Log($"{sim.Now}  You logged the drug fridge temperature.", Palette.Good);
+                    sim.Say(L.T("Fridge 4.2 °C. Logged and signed. Insulin and antibiotics are safe."), Palette.Good);
+                    sim.Log(L.F("{0}  You logged the drug fridge temperature.", sim.Now), Palette.Good);
                 }, 1.4f);
 
             SimpleInteractable.Make(root, "CD cupboard", new Vector3(4.0f, 1.3f, 10.0f),
-                () => sim.flags.Contains("job:cd") ? "Controlled drugs <color=" + Hex(Palette.Good) + ">(counted)</color>" : "Controlled drugs count  ·  <color=" + Hex(Palette.TextDim) + ">needs a second nurse</color>",
+                () => sim.flags.Contains("job:cd") ? L.T("Controlled drugs") + " <color=" + Hex(Palette.Good) + ">" + L.T("(counted)") + "</color>" : L.T("Controlled drugs count") + "  ·  <color=" + Hex(Palette.TextDim) + ">" + L.T("needs a second nurse") + "</color>",
                 () =>
                 {
-                    if (sim.flags.Contains("job:cd")) { sim.Say("The CD book balances. Two signatures.", Palette.Good); return; }
+                    if (sim.flags.Contains("job:cd")) { sim.Say(L.T("The CD book balances. Two signatures."), Palette.Good); return; }
                     var buddy = sim.staff.FirstOrDefault(s => s != sim.Charge && s.Available && (s.role == Role.Nurse || s.role == Role.Agency));
-                    if (buddy == null) { sim.Say("A CD count needs two registered nurses. Nobody is free right now.", Palette.TextDim); sim.Play("deny"); return; }
+                    if (buddy == null) { sim.Say(L.T("A CD count needs two registered nurses. Nobody is free right now."), Palette.TextDim); sim.Play("deny"); return; }
                     sim.flags.Add("job:cd");
-                    sim.Occupy(sim.Charge, 6, "Controlled drugs count");
-                    sim.Occupy(buddy, 6, "CD count with you");
+                    sim.Occupy(sim.Charge, 6, L.T("Controlled drugs count"));
+                    sim.Occupy(buddy, 6, L.T("CD count with you"));
                     sim.Integrity(2.5f);
-                    sim.Say($"You and {buddy.name} count every ampoule. The book balances.", Palette.Good);
-                    sim.Log($"{sim.Now}  You did the controlled drugs count with {buddy.name}.", Palette.Good);
+                    sim.Say(L.F("You and {0} count every ampoule. The book balances.", buddy.name), Palette.Good);
+                    sim.Log(L.F("{0}  You did the controlled drugs count with {1}.", sim.Now, buddy.name), Palette.Good);
                 }, 1.4f);
 
             SimpleInteractable.Make(root, "Linen shelves", new Vector3(6.4f, 1.0f, 6.4f),
-                () => sim.flags.Contains("job:linen") ? "Linen <color=" + Hex(Palette.Good) + ">(stocked)</color>" : "Restock the linen trolley",
+                () => sim.flags.Contains("job:linen") ? L.T("Linen") + " <color=" + Hex(Palette.Good) + ">" + L.T("(stocked)") + "</color>" : L.T("Restock the linen trolley"),
                 () =>
                 {
-                    if (sim.flags.Contains("job:linen")) { sim.Say("The trolley is full. Sheets, gowns, pads.", Palette.Good); return; }
+                    if (sim.flags.Contains("job:linen")) { sim.Say(L.T("The trolley is full. Sheets, gowns, pads."), Palette.Good); return; }
                     sim.flags.Add("job:linen");
-                    sim.Occupy(sim.Charge, 5, "Restocking linen");
+                    sim.Occupy(sim.Charge, 5, L.T("Restocking linen"));
                     sim.TeamMorale(0.03f);
-                    sim.Say("Linen stocked. Nobody will hunt for a sheet at 4 a.m.", Palette.Good);
+                    sim.Say(L.T("Linen stocked. Nobody will hunt for a sheet at 4 a.m."), Palette.Good);
                 }, 1.4f);
 
             canvas.gameObject.AddComponent<WardJobsHud>().Init(g, ward, sim, canvas);
@@ -83,14 +83,14 @@ namespace NurseShift
             if (!sim.flags.Contains("job:plans"))
                 yield return new ActionMenu.Item
                 {
-                    label = "Update the care plans (8 min)", hint = "Falls, pressure areas, DNACPR: written down so the day team knows",
+                    label = L.T("Update the care plans (8 min)"), hint = L.T("Falls, pressure areas, DNACPR: written down so the day team knows"),
                     act = () =>
                     {
                         sim.flags.Add("job:plans");
-                        sim.Occupy(sim.Charge, 8, "Updating care plans");
+                        sim.Occupy(sim.Charge, 8, L.T("Updating care plans"));
                         sim.Integrity(2f);
-                        sim.Say("Care plans up to date. Nothing lives only in your head now.", Palette.Good);
-                        sim.Log($"{sim.Now}  You updated the care plans.", Palette.Good);
+                        sim.Say(L.T("Care plans up to date. Nothing lives only in your head now."), Palette.Good);
+                        sim.Log(L.F("{0}  You updated the care plans.", sim.Now), Palette.Good);
                     }
                 };
             var lina = sim.S("Lina");
@@ -99,17 +99,17 @@ namespace NurseShift
                 bool free = lina.Available && sim.Charge.Available;
                 yield return new ActionMenu.Item
                 {
-                    label = "Teach Lina: NEWS2 and SBAR (10 min)", hint = free ? "She gets faster and more confident tonight" : "Lina is busy right now",
+                    label = L.T("Teach Lina: NEWS2 and SBAR (10 min)"), hint = free ? L.T("She gets faster and more confident tonight") : L.T("Lina is busy right now"),
                     enabled = free,
                     act = () =>
                     {
                         sim.flags.Add("job:teach");
-                        sim.Occupy(sim.Charge, 10, "Teaching Lina");
-                        sim.Occupy(lina, 10, "Learning with you");
+                        sim.Occupy(sim.Charge, 10, L.T("Teaching Lina"));
+                        sim.Occupy(lina, 10, L.T("Learning with you"));
                         lina.skill += 0.12f;
                         sim.Morale(lina, 0.08f);
-                        sim.Say("Lina: \"So a NEWS of 5 means I call, not wait. Got it.\"", Palette.Good);
-                        sim.Log($"{sim.Now}  You taught Lina NEWS2 and SBAR.", Palette.Good);
+                        sim.Say(L.T("Lina: \"So a NEWS of 5 means I call, not wait. Got it.\""), Palette.Good);
+                        sim.Log(L.F("{0}  You taught Lina NEWS2 and SBAR.", sim.Now), Palette.Good);
                     }
                 };
             }
@@ -160,7 +160,7 @@ namespace NurseShift
             if (alpha <= 0f) return;
 
             var sb = new System.Text.StringBuilder();
-            sb.Append($"<color={UIKit.Hex(Palette.Accent)}><b>QUIET MOMENT</b></color>  <color={UIKit.Hex(Palette.TextDim)}>· jobs that keep a ward safe</color>\n");
+            sb.Append($"<color={UIKit.Hex(Palette.Accent)}><b>" + L.T("QUIET MOMENT") + $"</b></color>  <color={UIKit.Hex(Palette.TextDim)}>· " + L.T("jobs that keep a ward safe") + "</color>\n");
             int done = 0;
             foreach (var j in WardJobs.Jobs)
             {
@@ -168,19 +168,19 @@ namespace NurseShift
                 if (d) done++;
                 if (j.id == "job:teach" && sim.S("Lina") == null) continue;
                 sb.Append(d
-                    ? $"<color={UIKit.Hex(Palette.Good)}>•</color> <color={UIKit.Hex(Palette.TextDim)}><s>{j.title}</s></color>\n"
-                    : $"<color={UIKit.Hex(Palette.TextDim)}>•</color> {j.title}  <size=13><color={UIKit.Hex(Palette.TextDim)}>{j.where}</color></size>\n");
+                    ? $"<color={UIKit.Hex(Palette.Good)}>•</color> <color={UIKit.Hex(Palette.TextDim)}><s>{L.T(j.title)}</s></color>\n"
+                    : $"<color={UIKit.Hex(Palette.TextDim)}>•</color> {L.T(j.title)}  <size=13><color={UIKit.Hex(Palette.TextDim)}>{L.T(j.where)}</color></size>\n");
             }
             int active = sim.patients.Count(p => p.Active);
             if (roundStart >= 0f)
             {
                 int left = Mathf.Max(0, Mathf.CeilToInt(WardJobs.RoundWindow - (sim.minute - roundStart)));
-                sb.Append($"\n<color={UIKit.Hex(Palette.Cyan)}><b>Comfort round</b>  {visited.Count}/{active}</color>  <size=13><color={UIKit.Hex(Palette.TextDim)}>{left} min left · look in on every patient</color></size>");
+                sb.Append($"\n<color={UIKit.Hex(Palette.Cyan)}><b>" + L.T("Comfort round") + $"</b>  {visited.Count}/{active}</color>  <size=13><color={UIKit.Hex(Palette.TextDim)}>" + L.F("{0} min left · look in on every patient", left) + "</color></size>");
             }
             else if (sim.minute - lastRound < WardJobs.RoundCooldown)
-                sb.Append($"\n<color={UIKit.Hex(Palette.Good)}>Comfort round done</color>  <size=13><color={UIKit.Hex(Palette.TextDim)}>next one in {Mathf.CeilToInt(WardJobs.RoundCooldown - (sim.minute - lastRound))} min</color></size>");
+                sb.Append($"\n<color={UIKit.Hex(Palette.Good)}>" + L.T("Comfort round done") + $"</color>  <size=13><color={UIKit.Hex(Palette.TextDim)}>" + L.F("next one in {0} min", Mathf.CeilToInt(WardJobs.RoundCooldown - (sim.minute - lastRound))) + "</color></size>");
             else
-                sb.Append($"\n<color={UIKit.Hex(Palette.Cyan)}>• Comfort round</color>  <size=13><color={UIKit.Hex(Palette.TextDim)}>walk past every bed within an hour</color></size>");
+                sb.Append($"\n<color={UIKit.Hex(Palette.Cyan)}>• " + L.T("Comfort round") + $"</color>  <size=13><color={UIKit.Hex(Palette.TextDim)}>" + L.T("walk past every bed within an hour") + "</color></size>");
             text.text = sb.ToString();
         }
 
@@ -189,7 +189,7 @@ namespace NurseShift
             if (!g.Started || sim.ended || g.Player == null) return;
             if (roundStart >= 0f && sim.minute - roundStart > WardJobs.RoundWindow)
             {
-                sim.Say("Comfort round timed out. Start again at any bed.", Palette.TextDim);
+                sim.Say(L.T("Comfort round timed out. Start again at any bed."), Palette.TextDim);
                 roundStart = -1f; visited.Clear();
             }
             var pp = g.Player.transform.position;
@@ -218,8 +218,8 @@ namespace NurseShift
                     p.fallRisk = Mathf.Max(0f, p.fallRisk - 0.1f);
                 }
                 sim.Integrity(1f);
-                sim.Say("Comfort round done. Everyone has water, a call bell in reach and a kind word. The ward settles.", Palette.Good);
-                sim.Log($"{sim.Now}  You did a comfort round of the whole ward.", Palette.Good);
+                sim.Say(L.T("Comfort round done. Everyone has water, a call bell in reach and a kind word. The ward settles."), Palette.Good);
+                sim.Log(L.F("{0}  You did a comfort round of the whole ward.", sim.Now), Palette.Good);
                 sim.Play("ping");
                 lastRound = sim.minute;
                 roundStart = -1f;

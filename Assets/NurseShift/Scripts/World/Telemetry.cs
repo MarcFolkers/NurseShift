@@ -170,7 +170,7 @@ namespace NurseShift
 
             // header line
             headLeft = Txt(root, new Vector3(-0.7f, 0.385f, -0.076f), new Vector2(1.3f, 0.08f), 0.42f, Palette.Cyan, TextAlignmentOptions.MidlineLeft);
-            headLeft.text = "<b>CENTRAL MONITORING</b>  ·  WARD 4B";
+            headLeft.text = "<b>" + L.T("CENTRAL MONITORING") + "</b>  ·  " + L.T("WARD 4B");
             headLeft.characterSpacing = 4;
             headRight = Txt(root, new Vector3(0.7f, 0.385f, -0.076f), new Vector2(1.3f, 0.08f), 0.42f, Palette.TextDim, TextAlignmentOptions.MidlineRight);
             var line = NurseShift.Build.Quad(root, new Vector3(0, 0.335f, -0.072f), new Vector2(2.66f, 0.004f), Mats.Glow(Palette.PanelLine, 1.2f));
@@ -193,8 +193,8 @@ namespace NurseShift
                     bool alarm = false;
                     foreach (var p in sim.patients) if (p.onTelemetry && p.Active && p.teleLevel == 2 && !p.teleAcked) alarm = true;
                     return alarm
-                        ? $"<color={UIKit.Hex(Palette.Critical)}>Central monitor is alarming</color>  ·  <color={UIKit.Hex(Palette.TextDim)}>read it</color>"
-                        : $"Central monitor  ·  <color={UIKit.Hex(Palette.TextDim)}>telemetry, {sim.TelemetryInUse} of {sim.telemetrySlots} boxes in use</color>";
+                        ? $"<color={UIKit.Hex(Palette.Critical)}>" + L.T("Central monitor is alarming") + $"</color>  ·  <color={UIKit.Hex(Palette.TextDim)}>" + L.T("read it") + "</color>"
+                        : L.T("Central monitor") + $"  ·  <color={UIKit.Hex(Palette.TextDim)}>" + L.F("telemetry, {0} of {1} boxes in use", sim.TelemetryInUse, sim.telemetrySlots) + "</color>";
                 },
                 () =>
                 {
@@ -305,21 +305,21 @@ namespace NurseShift
             {
                 var t = sim.telemetry;
                 v.summary = true;
-                v.title = "Telemetry";
+                v.title = L.T("Telemetry");
                 int used = sim.TelemetryInUse;
-                v.status = used == 0 ? "ALL BOXES IN THE DOCK" : $"{used} OF {sim.telemetrySlots} BOXES IN USE";
-                v.sub = "Put a patient on from the bedside (E)";
+                v.status = used == 0 ? L.T("ALL BOXES IN THE DOCK") : L.F("{0} OF {1} BOXES IN USE", used, sim.telemetrySlots);
+                v.sub = L.T("Put a patient on from the bedside (E)");
                 v.accent = used > 0 ? Palette.Cyan : Palette.Stale;
-                v.hrLabel = "BOXES"; v.hr = $"{sim.TelemetryFree}"; v.hrColor = Palette.Cyan;
-                v.spo2Label = "ALARMS"; v.spo2 = $"{t.alarms}"; v.spo2Color = Palette.High;
-                v.rrLabel = "FALSE"; v.rr = $"{t.falseAlarms}"; v.rrColor = Palette.TextDim;
+                v.hrLabel = L.T("BOXES"); v.hr = $"{sim.TelemetryFree}"; v.hrColor = Palette.Cyan;
+                v.spo2Label = L.T("ALARMS"); v.spo2 = $"{t.alarms}"; v.spo2Color = Palette.High;
+                v.rrLabel = L.T("FALSE"); v.rr = $"{t.falseAlarms}"; v.rrColor = Palette.TextDim;
                 return v;
             }
             v.title = p == null ? $"<b>{bed + 1}</b>" : $"<b>{bed + 1}</b>  {p.name}";
             if (p == null)
             {
                 v.empty = true;
-                v.status = "EMPTY BED";
+                v.status = L.T("EMPTY BED");
                 v.accent = Palette.A(Palette.Stale, 0.5f);
                 return v;
             }
@@ -328,24 +328,24 @@ namespace NurseShift
             if (p.dead)
             {
                 v.inactive = true;
-                v.status = $"DIED {ShiftSim.Clock(p.deathMinute)}";
+                v.status = L.F("DIED {0}", ShiftSim.Clock(p.deathMinute));
                 v.accent = Palette.Stale;
                 return v;
             }
             if (p.icu)
             {
                 v.inactive = true;
-                v.status = "TRANSFERRED TO ICU";
+                v.status = L.T("TRANSFERRED TO ICU");
                 v.accent = Palette.Calm;
                 return v;
             }
             if (p.onTelemetry)
             {
                 v.monitored = true;
-                v.hrLabel = "HR"; v.spo2Label = "SpO2"; v.rrLabel = "RR";
+                v.hrLabel = L.T("HR"); v.spo2Label = "SpO2"; v.rrLabel = L.T("RR");
                 if (p.leadsOff)
                 {
-                    v.status = "LEADS OFF  ·  NO SIGNAL";
+                    v.status = L.T("LEADS OFF  ·  NO SIGNAL");
                     v.accent = Palette.Warn;
                     v.flash = true;
                     v.hr = "---"; v.spo2 = "---"; v.rr = "---";
@@ -354,7 +354,7 @@ namespace NurseShift
                 }
                 if (p.TelePairing(sim.minute))
                 {
-                    v.status = "CONNECTING...";
+                    v.status = L.T("CONNECTING...");
                     v.accent = Palette.Cyan;
                     v.hr = "--"; v.spo2 = "--"; v.rr = "--";
                     v.hrColor = v.spo2Color = v.rrColor = Palette.Stale;
@@ -365,7 +365,7 @@ namespace NurseShift
                 sim.TeleReading(p, out var hr, out var spo2, out var rr);
                 if (p.inArrest)
                 {
-                    v.status = p.dnacpr ? "NO OUTPUT  ·  DNACPR" : "VF  ·  CARDIAC ARREST";
+                    v.status = p.dnacpr ? L.T("NO OUTPUT  ·  DNACPR") : L.T("VF  ·  CARDIAC ARREST");
                     v.accent = Palette.Critical;
                     v.flash = !p.dnacpr;
                     v.hr = "VF"; v.spo2 = "--"; v.rr = "--";
@@ -380,17 +380,17 @@ namespace NurseShift
                 {
                     v.accent = Palette.Critical;
                     v.flash = !p.teleAcked;
-                    v.status = p.teleAcked ? "ALARM  ·  ANSWERED" : "ALARM  ·  " + what;
+                    v.status = p.teleAcked ? L.T("ALARM  ·  ANSWERED") : L.F("ALARM  ·  {0}", what);
                 }
                 else if (p.teleLevel == 1)
                 {
                     v.accent = Palette.Warn;
-                    v.status = "ADVISORY  ·  " + what;
+                    v.status = L.F("ADVISORY  ·  {0}", what);
                 }
                 else
                 {
                     v.accent = Palette.Good;
-                    v.status = "TELEMETRY  ·  MONITORING";
+                    v.status = L.T("TELEMETRY  ·  MONITORING");
                 }
                 // colour each number by its own limits
                 v.hrColor = (hr >= 125f || hr <= 42f) ? Palette.Critical : (hr >= 108f || hr <= 50f) ? Palette.Warn : Palette.Good;
@@ -402,12 +402,12 @@ namespace NurseShift
             // not monitored: the last NEWS2 the team knows about
             bool stale = p.ObsStale(sim.minute);
             v.accent = Palette.ForNews(p.observedNews, stale || !p.hasObs);
-            v.status = p.inArrest ? "NOT MONITORED  ·  EMERGENCY" : "NOT MONITORED";
+            v.status = p.inArrest ? L.T("NOT MONITORED  ·  EMERGENCY") : L.T("NOT MONITORED");
             if (p.inArrest) { v.accent = Palette.Critical; v.flash = true; }
-            v.hrLabel = "NEWS2"; v.spo2Label = "LAST OBS"; v.rrLabel = "AGE";
+            v.hrLabel = "NEWS2"; v.spo2Label = L.T("LAST OBS"); v.rrLabel = L.T("AGE");
             v.hr = p.hasObs ? (stale ? "?" : p.observedNews.ToString()) : "-";
             v.hrColor = v.accent;
-            v.spo2 = p.hasObs ? ShiftSim.Clock(p.lastObsMin) : "none";
+            v.spo2 = p.hasObs ? ShiftSim.Clock(p.lastObsMin) : L.T("none");
             v.spo2Color = Palette.Text;
             v.rr = p.hasObs ? $"{Mathf.RoundToInt(p.ObsAge(sim.minute))}m" : "-";
             v.rrColor = stale ? Palette.High : Palette.TextDim;
@@ -482,7 +482,7 @@ namespace NurseShift
 
         void RefreshTiles()
         {
-            headRight.text = $"TELE {sim.TelemetryInUse}/{sim.telemetrySlots}   <color={Hex(Palette.Text)}><b>{sim.Now}</b></color>";
+            headRight.text = L.F("TELE {0}/{1}", sim.TelemetryInUse, sim.telemetrySlots) + $"   <color={Hex(Palette.Text)}><b>{sim.Now}</b></color>";
             for (int i = 0; i < TileCount; i++)
             {
                 var t = tiles[i];

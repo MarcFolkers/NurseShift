@@ -40,7 +40,9 @@ namespace NurseShift
         {
             public string drug, dose, route;
             public Med(string drug, string dose, string route) { this.drug = drug; this.dose = dose; this.route = route; }
-            public string Line => drug + " " + dose;
+            public string Line => L.T(drug) + " " + DoseText(dose);
+            public string Drug => L.T(drug);
+            public string Route => L.T(route);
             public bool Same(Med o) => o != null && o.drug == drug && o.dose == dose && o.route == route;
         }
 
@@ -109,6 +111,13 @@ namespace NurseShift
 
         static string Hex(Color c) => UIKit.Hex(c);
 
+        /// <summary>Dose text for display (decimal comma and Dutch units in Dutch mode).</summary>
+        static string DoseText(string d)
+        {
+            if (d == null || !L.NL) return d;
+            return d.Replace('.', ',').Replace("micrograms", "microgram").Replace("tablets", "tabletten").Replace("units", "IE");
+        }
+
         // ================================================================== scheduling
 
         /// <summary>The round that can be done now (started early from the cupboard, or due), or -1.</summary>
@@ -176,26 +185,26 @@ namespace NurseShift
             {
                 new ActionMenu.Item
                 {
-                    label = "Do the round yourself",
-                    hint = $"{n} patients  ·  about {Mathf.RoundToInt(MinutesFor(n))} min  ·  wristband, chart, tray",
+                    label = L.T("Do the round yourself"),
+                    hint = L.F("{0} patients  ·  about {1} min  ·  wristband, chart, tray", n, Mathf.RoundToInt(MinutesFor(n))),
                     act = () => { promptHandled = true; Open(s); }
                 }
             };
             if (nurse != null)
                 items.Add(new ActionMenu.Item
                 {
-                    label = $"Ask {nurse.name} to do it",
-                    hint = nurse.Available ? $"{nurse.name} is free  ·  15 min of their time" : $"{nurse.name} is busy ({nurse.task.label})",
+                    label = L.F("Ask {0} to do it", nurse.name),
+                    hint = nurse.Available ? L.F("{0} is free  ·  15 min of their time", nurse.name) : L.F("{0} is busy ({1})", nurse.name, nurse.task.label),
                     enabled = nurse.Available,
                     act = () => { promptHandled = true; Delegate(s, nurse); }
                 });
-            items.Add(new ActionMenu.Item { label = "In 15 minutes", hint = "Or start it from the drug cupboard in the medication room", act = () => { promptHandled = true; Snooze(); } });
+            items.Add(new ActionMenu.Item { label = L.T("In 15 minutes"), hint = L.T("Or start it from the drug cupboard in the medication room"), act = () => { promptHandled = true; Snooze(); } });
 
             promptShown = true;
             promptHandled = false;
-            sim.Say($"{when} medicines are due", Palette.Accent);   // also stops a wait at the station
-            menu.Show(canvas, $"Medication round  ·  {when}", "Medicines are due",
-                "The drug trolley is ready. Every dose is a check: right patient, right drug, right dose, right route, right time.",
+            sim.Say(L.F("{0} medicines are due", when), Palette.Accent);   // also stops a wait at the station
+            menu.Show(canvas, L.F("Medication round  ·  {0}", when), L.T("Medicines are due"),
+                L.T("The drug trolley is ready. Every dose is a check: right patient, right drug, right dose, right route, right time."),
                 items, Palette.High);
         }
 
@@ -209,9 +218,9 @@ namespace NurseShift
         void Delegate(int s, Staff nurse)
         {
             done[s] = true;
-            sim.Occupy(nurse, 15f, "Medication round");
-            sim.Say($"{nurse.name} takes the {ShiftSim.Clock(DueMinutes[s])} medication round", Palette.Cyan);
-            sim.Log($"{sim.Now}  {nurse.name} did the {ShiftSim.Clock(DueMinutes[s])} medication round.", Palette.Calm);
+            sim.Occupy(nurse, 15f, L.T("Medication round"));
+            sim.Say(L.F("{0} takes the {1} medication round", nurse.name, ShiftSim.Clock(DueMinutes[s])), Palette.Cyan);
+            sim.Log(L.F("{0}  {1} did the {2} medication round.", sim.Now, nurse.name, ShiftSim.Clock(DueMinutes[s])), Palette.Calm);
             Pacer.Finish(PacerId);
         }
 
@@ -222,11 +231,11 @@ namespace NurseShift
             var nurse = Colleague();
             if (nurse != null)
             {
-                sim.Occupy(nurse, 15f, "Medication round");
-                sim.Log($"{sim.Now}  {nurse.name} did the {when} medication round for you.", Palette.Calm);
-                sim.Say($"{nurse.name} did the {when} medication round", Palette.TextDim);
+                sim.Occupy(nurse, 15f, L.T("Medication round"));
+                sim.Log(L.F("{0}  {1} did the {2} medication round for you.", sim.Now, nurse.name, when), Palette.Calm);
+                sim.Say(L.F("{0} did the {1} medication round", nurse.name, when), Palette.TextDim);
             }
-            else sim.Log($"{sim.Now}  The {when} medicines went out late.", Palette.Warn);
+            else sim.Log(L.F("{0}  The {1} medicines went out late.", sim.Now, when), Palette.Warn);
             if (Pacer.Active == PacerId && !promptShown) Pacer.Finish(PacerId);
         }
 
@@ -234,17 +243,17 @@ namespace NurseShift
 
         string CupboardBlock()
         {
-            if (IsOpen) return "You are already doing the round";
-            if (sim.ended) return "The shift is over";
+            if (IsOpen) return L.T("You are already doing the round");
+            if (sim.ended) return L.T("The shift is over");
             int s = DueSlot();
             if (s < 0)
             {
                 for (int i = 0; i < DueMinutes.Length; i++)
-                    if (!done[i] && sim.minute < DueMinutes[i]) return $"Next round due at {ShiftSim.Clock(DueMinutes[i])}";
-                return "This shift's medication rounds are done";
+                    if (!done[i] && sim.minute < DueMinutes[i]) return L.F("Next round due at {0}", ShiftSim.Clock(DueMinutes[i]));
+                return L.T("This shift's medication rounds are done");
             }
-            if (sim.Charge.Busy) return $"You are busy ({sim.Charge.task.label})";
-            if (ActiveCount() == 0) return "No patients need medicines";
+            if (sim.Charge.Busy) return L.F("You are busy ({0})", sim.Charge.task.label);
+            if (ActiveCount() == 0) return L.T("No patients need medicines");
             return null;
         }
 
@@ -257,8 +266,8 @@ namespace NurseShift
             int s = m.DueSlot();
             return new ActionMenu.Item
             {
-                label = s >= 0 ? $"Medication round ({ShiftSim.Clock(DueMinutes[s])} medicines)" : "Medication round",
-                hint = why ?? $"{RoundSize(m.ActiveCount())} patients  ·  check wristband, chart and tray",
+                label = s >= 0 ? L.F("Medication round ({0} medicines)", ShiftSim.Clock(DueMinutes[s])) : L.T("Medication round"),
+                hint = why ?? L.F("{0} patients  ·  check wristband, chart and tray", RoundSize(m.ActiveCount())),
                 enabled = why == null,
                 act = () => m.Begin()
             };
@@ -291,7 +300,7 @@ namespace NurseShift
             int day = 1 + (h + shift * 5) % 28;
             int month = (h / 28 + shift * 4) % 12;
             int year = DateTime.Now.Year - Mathf.Max(18, p.age) - (month > DateTime.Now.Month - 1 ? 1 : 0) - shift;
-            return $"{day:00} {Months[month]} {year}";
+            return day.ToString("00") + " " + L.T(Months[month]) + " " + year;
         }
 
         static string HospNo(Patient p, int salt)
@@ -404,17 +413,17 @@ namespace NurseShift
             {
                 case Condition.Sepsis:
                     clash = new Med("Co-amoxiclav", "1.2 g", "IV injection");
-                    reason = "Co-amoxiclav contains amoxicillin, a penicillin";
+                    reason = L.T("Co-amoxiclav contains amoxicillin, a penicillin");
                     others = new[] { new Med("Clarithromycin", "500 mg", "IV infusion"), new Med("Paracetamol", "1 g", "IV infusion") };
                     return;
                 case Condition.HipDelirium:
                     clash = new Med("Co-codamol 30/500", "2 tablets", "oral");
-                    reason = "Co-codamol is codeine plus paracetamol";
+                    reason = L.T("Co-codamol is codeine plus paracetamol");
                     others = new[] { new Med("Paracetamol", "1 g", "oral tablets"), new Med("Ibuprofen", "400 mg", "oral tablet") };
                     return;
                 default:
                     clash = new Med("Aspirin", "75 mg", "oral tablet");
-                    reason = "it is the very drug on the wristband";
+                    reason = L.T("it is the very drug on the wristband");
                     others = new[] { new Med("Clopidogrel", "75 mg", "oral tablet"), new Med("Atenolol", "50 mg", "oral tablet") };
                     return;
             }
@@ -483,7 +492,6 @@ namespace NurseShift
             allergies.TryGetValue(p, out st.allergy);
             st.chartName = st.wristName; st.chartDob = st.wristDob; st.chartNo = st.wristNo;
             MedsFor(p.condition, st.allergy != null, out var normal, out var distract, out var tenfold);
-            string he = p.female ? "she" : "he";
 
             switch (problem)
             {
@@ -491,21 +499,21 @@ namespace NurseShift
                     ClashFor(p.condition, out var clash, out var reason, out var others);
                     st.chart = clash;
                     st.tray.Add(clash); st.tray.AddRange(others);
-                    st.why = $"The wristband says <b>{st.allergy} allergy</b>, and {reason}. Hold it, tell the doctor and get an alternative prescribed.";
+                    st.why = L.F("The wristband says <b>{0} allergy</b>, and {1}. Hold it, tell the doctor and get an alternative prescribed.", L.T(st.allergy).ToLower(), reason);
                     break;
                 case Problem.Dose:
                     st.chart = new Med(normal.drug, tenfold, normal.route);
                     st.sensible = normal;
                     st.tray.Add(normal); st.tray.AddRange(distract);
-                    st.why = $"{normal.drug} <b>{tenfold}</b> is ten times the usual {normal.dose}: a slipped decimal point. Don't give it and don't fix it in your head - the doctor rewrites the chart.";
+                    st.why = L.F("{0} <b>{1}</b> is ten times the usual {2}: a slipped decimal point. Don't give it and don't fix it in your head - the doctor rewrites the chart.", normal.Drug, DoseText(tenfold), DoseText(normal.dose));
                     break;
                 case Problem.OnHold:
-                    st.chart = new Med("Enoxaparin", "40 mg", "subcutaneous");
+                    st.chart = new Med("Enoxaparin", L.NL ? "2850 IE" : "40 mg", "subcutaneous");   // NL: nadroparine (Fraxiparine) prophylactic dose
                     st.tray.Add(st.chart);
                     st.tray.Add(new Med("Omeprazole", "40 mg", "IV injection"));
                     st.tray.Add(new Med("Heparin", "5000 units", "subcutaneous"));
-                    st.why = $"{p.name} is bleeding. Enoxaparin thins the blood: it was put <b>on hold</b> and the chart had not caught up. Hold it and get the chart corrected.";
-                    if (p.notesKnown && !string.IsNullOrEmpty(p.handoverNote)) st.note = "Your handover notes: " + p.handoverNote;
+                    st.why = L.F("{0} is bleeding. Enoxaparin thins the blood: it was put <b>on hold</b> and the chart had not caught up. Hold it and get the chart corrected.", p.name);
+                    if (p.notesKnown && !string.IsNullOrEmpty(p.handoverNote)) st.note = L.F("Your handover notes: {0}", p.handoverNote);
                     break;
                 case Problem.WrongPatient:
                     st.chart = normal;
@@ -513,12 +521,14 @@ namespace NurseShift
                     st.chartDob = Dob(p, 3);
                     st.chartNo = HospNo(p, 1);
                     st.tray.Add(normal); st.tray.AddRange(distract);
-                    st.why = $"The chart is for <b>{st.chartName}</b>, born {st.chartDob}. The wristband says {p.name}, born {st.wristDob}. Somebody else's chart: check name, date of birth and number every time.";
+                    st.why = L.F("The chart is for <b>{0}</b>, born {1}. The wristband says {2}, born {3}. Somebody else's chart: check name, date of birth and number every time.", st.chartName, st.chartDob, p.name, st.wristDob);
                     break;
                 default:
                     st.chart = normal;
                     st.tray.Add(normal); st.tray.AddRange(distract);
-                    st.why = $"Right patient, right drug, right dose, right route, right time. {char.ToUpperInvariant(he[0]) + he.Substring(1)} gets {(p.female ? "her" : "his")} {normal.drug.ToLower()} on time.";
+                    st.why = p.female
+                        ? L.F("Right patient, right drug, right dose, right route, right time. She gets her {0} on time.", normal.Drug.ToLower())
+                        : L.F("Right patient, right drug, right dose, right route, right time. He gets his {0} on time.", normal.Drug.ToLower());
                     break;
             }
             Shuffle(st.tray);
@@ -548,10 +558,10 @@ namespace NurseShift
 
             var band = UIKit.Panel(t, "Band", Palette.A(Palette.High, 0.16f));
             band.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -48), Vector2.zero);
-            var k = UIKit.Text(band.transform, $"MEDICATION ROUND  ·  {ShiftSim.Clock(DueMinutes[slot])} MEDICINES", 16, Palette.High, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+            var k = UIKit.Text(band.transform, L.F("MEDICATION ROUND  ·  {0} MEDICINES", ShiftSim.Clock(DueMinutes[slot])), 16, Palette.High, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
             k.characterSpacing = 5;
             k.rectTransform.Fill(); k.rectTransform.offsetMin = new Vector2(36, 0);
-            var hint = UIKit.Text(band.transform, "1-3  give     F  flag a problem     ESC  hand the rest over     time stands still", 15, Palette.TextDim, TextAlignmentOptions.MidlineRight);
+            var hint = UIKit.Text(band.transform, L.T("1-3  give     F  flag a problem     ESC  hand the rest over     time stands still"), 15, Palette.TextDim, TextAlignmentOptions.MidlineRight);
             hint.rectTransform.Fill(); hint.rectTransform.offsetMax = new Vector2(-26, 0);
 
             titleText = UIKit.Text(t, "", 32, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
@@ -595,20 +605,21 @@ namespace NurseShift
             if (resolved < steps.Count)
             {
                 var nurse = Colleague();
-                if (nurse != null) sim.Occupy(nurse, 3f + (steps.Count - resolved) * 3f, "Finishing the medication round");
-                sim.Log($"{sim.Now}  You handed the rest of the {when} medication round to {(nurse != null ? nurse.name : "a colleague")}.", Palette.Calm);
+                if (nurse != null) sim.Occupy(nurse, 3f + (steps.Count - resolved) * 3f, L.T("Finishing the medication round"));
+                sim.Log(L.F("{0}  You handed the rest of the {1} medication round to {2}.", sim.Now, when, nurse != null ? nurse.name : L.T("a colleague")), Palette.Calm);
             }
             if (resolved > 0)
             {
-                string extra = caughtNow > 0 ? $", {caughtNow} prescribing error{(caughtNow == 1 ? "" : "s")} caught" : "";
-                if (missedNow > 0) extra += $", {missedNow} near miss{(missedNow == 1 ? "" : "es")}";
-                sim.Log($"{sim.Now}  {when} medication round: {right} of {resolved} patients right first time{extra}.", missedNow > 0 ? Palette.Warn : Palette.Good);
+                string extra = caughtNow == 1 ? L.F(", {0} prescribing error caught", caughtNow) : caughtNow > 1 ? L.F(", {0} prescribing errors caught", caughtNow) : "";
+                if (missedNow == 1) extra += L.F(", {0} near miss", missedNow);
+                else if (missedNow > 1) extra += L.F(", {0} near misses", missedNow);
+                sim.Log(L.F("{0}  {1} medication round: {2} of {3} patients right first time{4}.", sim.Now, when, right, resolved, extra), missedNow > 0 ? Palette.Warn : Palette.Good);
                 if (resolved == steps.Count && right == steps.Count && steps.Count >= 3)
                 {
                     sim.Integrity(2f);
-                    sim.Say("A clean round: every check done, every error stopped.", Palette.Good);
+                    sim.Say(L.T("A clean round: every check done, every error stopped."), Palette.Good);
                 }
-                sim.Occupy(sim.Charge, MinutesFor(resolved), "Medication round");
+                sim.Occupy(sim.Charge, MinutesFor(resolved), L.T("Medication round"));
             }
             Pacer.Finish(PacerId);
             sim.Play("click");
@@ -669,12 +680,12 @@ namespace NurseShift
             trayButtons.Clear();
             var st = steps[index];
             var p = st.p;
-            titleText.text = $"Patient {index + 1} of {steps.Count}  <color={Hex(Palette.TextDim)}>·  Bed {p.bedIndex + 1}  ·  {ShiftSim.Clock(DueMinutes[slot])} medicines</color>";
+            titleText.text = L.F("Patient {0} of {1}  <color={2}>·  Bed {3}  ·  {4} medicines</color>", index + 1, steps.Count, Hex(Palette.TextDim), p.bedIndex + 1, ShiftSim.Clock(DueMinutes[slot]));
             UpdatePips();
 
             // ---- wristband
             var wcol = Column(stage, 0f, 0.3f, 0, -380);
-            Kicker(wcol, "WRISTBAND", Palette.TextDim);
+            Kicker(wcol, L.T("WRISTBAND"), Palette.TextDim);
             var band = UIKit.Panel(wcol, "Wristband", Palette.Linen);
             band.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -276), new Vector2(0, -36));
             bool allergic = st.allergy != null;
@@ -682,40 +693,40 @@ namespace NurseShift
             strip.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(10, 12), new Vector2(26, -12));
             Color ink = Palette.Panel;
             Label(band.transform, st.wristName, 30, ink, -18, -60, 44, 16, TextAlignmentOptions.TopLeft, FontStyles.Bold);
-            Label(band.transform, $"Born  <b>{st.wristDob}</b>\nHospital no.  <b>{st.wristNo}</b>", 21, Palette.A(ink, 0.85f), -70, -140, 44, 16);
+            Label(band.transform, L.F("Born  <b>{0}</b>\nHospital no.  <b>{1}</b>", st.wristDob, st.wristNo), 21, Palette.A(ink, 0.85f), -70, -140, 44, 16);
             var allergyBox = UIKit.Panel(band.transform, "Allergy", allergic ? Palette.Critical : Palette.A(Palette.Calm, 0.35f), UIKit.RoundedSmall);
             allergyBox.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(44, 16), new Vector2(-16, 70));
-            var at = UIKit.Text(allergyBox.transform, allergic ? $"ALLERGY:  {st.allergy.ToUpper()}" : "No known drug allergies", 20, allergic ? Palette.Text : ink, TextAlignmentOptions.Center, FontStyles.Bold);
+            var at = UIKit.Text(allergyBox.transform, allergic ? L.F("ALLERGY:  {0}", L.T(st.allergy).ToUpper()) : L.T("No known drug allergies"), 20, allergic ? Palette.Text : ink, TextAlignmentOptions.Center, FontStyles.Bold);
             at.rectTransform.Fill(4f);
-            Label(wcol, "Read it on the patient, not on the chart.", 16, Palette.TextDim, -290, -340);
+            Label(wcol, L.T("Read it on the patient, not on the chart."), 16, Palette.TextDim, -290, -340);
 
             // ---- drug chart
             var ccol = Column(stage, 0.33f, 0.64f, 0, -380);
-            Kicker(ccol, "DRUG CHART", Palette.TextDim);
+            Kicker(ccol, L.T("DRUG CHART"), Palette.TextDim);
             var chart = UIKit.Panel(ccol, "Chart", Palette.PanelRaised);
             chart.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -380), new Vector2(0, -36));
             var ct = chart.transform;
-            Label(ct, $"<b>{st.chartName}</b>\nBorn {st.chartDob}  ·  {st.chartNo}", 19, Palette.A(Palette.Text, 0.85f), -16, -70, 24, 20);
-            string chartAllergy = st.problem == Problem.Allergy ? "not recorded" : (st.allergy ?? "none known");
-            Label(ct, $"<color={Hex(Palette.TextDim)}>{p.diagnosis}  ·  allergies: {chartAllergy}</color>", 16, Palette.TextDim, -76, -120, 24, 20);
+            Label(ct, L.F("<b>{0}</b>\nBorn {1}  ·  {2}", st.chartName, st.chartDob, st.chartNo), 19, Palette.A(Palette.Text, 0.85f), -16, -70, 24, 20);
+            string chartAllergy = st.problem == Problem.Allergy ? L.T("not recorded") : (st.allergy != null ? L.T(st.allergy) : L.T("none known"));
+            Label(ct, L.F("<color={0}>{1}  ·  allergies: {2}</color>", Hex(Palette.TextDim), p.diagnosis, chartAllergy), 16, Palette.TextDim, -76, -120, 24, 20);
             var line = UIKit.Panel(ct, "Line", Palette.A(Palette.High, 0.10f), UIKit.RoundedSmall);
             line.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(14, -264), new Vector2(-14, -126));
-            Label(line.transform, st.chart.drug, 32, Palette.Text, -12, -54, 16, 12, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            Label(line.transform, st.chart.Drug, 32, Palette.Text, -12, -54, 16, 12, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             Label(line.transform,
-                $"<color={Hex(Palette.TextDim)}>Dose</color>  <b>{st.chart.dose}</b>     <color={Hex(Palette.TextDim)}>Route</color>  <b>{st.chart.route}</b>\n" +
-                $"<color={Hex(Palette.TextDim)}>Time</color>  <b>{ShiftSim.Clock(DueMinutes[slot])}</b>     <color={Hex(Palette.TextDim)}>Signed</color>  Dr. Kemal",
+                L.F("<color={0}>Dose</color>  <b>{1}</b>     <color={0}>Route</color>  <b>{2}</b>\n<color={0}>Time</color>  <b>{3}</b>     <color={0}>Signed</color>  Dr. Kemal",
+                    Hex(Palette.TextDim), DoseText(st.chart.dose), st.chart.Route, ShiftSim.Clock(DueMinutes[slot])),
                 19, Palette.Text, -60, -134, 16, 12);
             if (!string.IsNullOrEmpty(st.note))
                 Label(ct, st.note, 16, Palette.Accent, -274, -336, 24, 20);
 
             // ---- tray
             var tcol = Column(stage, 0.67f, 1f, 0, -380);
-            Kicker(tcol, "TRAY  ·  WHAT WILL YOU GIVE?", Palette.TextDim);
+            Kicker(tcol, L.T("TRAY  ·  WHAT WILL YOU GIVE?"), Palette.TextDim);
             for (int i = 0; i < st.tray.Count; i++)
             {
                 int ii = i;
                 var m = st.tray[i];
-                var b = CampaignUI.KeyBtn(tcol, i + 1, $"{m.Line}\n<size=75%><color={Hex(Palette.TextDim)}>{m.route}</color></size>", false, () => PickTray(ii), 0, 0, 22);
+                var b = CampaignUI.KeyBtn(tcol, i + 1, $"{m.Line}\n<size=75%><color={Hex(Palette.TextDim)}>{m.Route}</color></size>", false, () => PickTray(ii), 0, 0, 22);
                 ((RectTransform)b.transform).Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -36 - (i + 1) * 98f + 12f), new Vector2(0, -36 - i * 98f));
                 trayButtons.Add(b);
                 StartCoroutine(UIKit.Pop(b.transform, 0.28f, 0.04f + i * 0.04f, 0.94f));
@@ -735,17 +746,17 @@ namespace NurseShift
             for (int i = 0; i < st.tray.Count; i++) { int ii = i; keys.Add(() => PickTray(ii)); }
             keys.Add(StartFlag);
 
-            var tip = UIKit.Text(bottom, $"<b>The five rights</b>   patient  ·  drug  ·  dose  ·  route  ·  time\n" +
-                $"<color={Hex(Palette.TextDim)}>Compare the wristband with the chart, then the chart with the tray. If anything does not fit, stop.</color>",
+            var tip = UIKit.Text(bottom, L.F("<b>The five rights</b>   patient  ·  drug  ·  dose  ·  route  ·  time\n" +
+                "<color={0}>Compare the wristband with the chart, then the chart with the tray. If anything does not fit, stop.</color>", Hex(Palette.TextDim)),
                 20, Palette.Text, TextAlignmentOptions.TopLeft);
             tip.lineSpacing = 8;
             tip.rectTransform.Place(new Vector2(0, 1), new Vector2(0.62f, 1), new Vector2(0, -110), new Vector2(0, -10));
 
-            var flag = CampaignUI.KeyBtn(bottom, st.tray.Count + 1, "Something is wrong: stop and flag  (F)", false, StartFlag, 0, 0, 21);
+            var flag = CampaignUI.KeyBtn(bottom, st.tray.Count + 1, L.T("Something is wrong: stop and flag  (F)"), false, StartFlag, 0, 0, 21);
             ((RectTransform)flag.transform).Place(new Vector2(0.67f, 1), new Vector2(1, 1), new Vector2(0, -96), new Vector2(0, -10));
             flag.GetComponent<Image>().color = Palette.A(Palette.Critical, 0.35f);
 
-            var esc2 = UIKit.Text(bottom, "Esc: hand the rest of the round to a colleague", 16, Palette.TextDim, TextAlignmentOptions.BottomLeft);
+            var esc2 = UIKit.Text(bottom, L.T("Esc: hand the rest of the round to a colleague"), 16, Palette.TextDim, TextAlignmentOptions.BottomLeft);
             esc2.rectTransform.Place(Vector2.zero, new Vector2(1, 0), Vector2.zero, new Vector2(0, 30));
             esc = Close;
         }
@@ -758,17 +769,17 @@ namespace NurseShift
             ResetKeys();
             foreach (var b in trayButtons) if (b) b.interactable = false;
 
-            var q = UIKit.Text(bottom, "What is wrong?", 26, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var q = UIKit.Text(bottom, L.T("What is wrong?"), 26, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             q.rectTransform.Place(new Vector2(0, 1), new Vector2(0.3f, 1), new Vector2(0, -60), new Vector2(0, -10));
-            var back = UIKit.Text(bottom, "Esc: back to the tray", 16, Palette.TextDim, TextAlignmentOptions.TopLeft);
+            var back = UIKit.Text(bottom, L.T("Esc: back to the tray"), 16, Palette.TextDim, TextAlignmentOptions.TopLeft);
             back.rectTransform.Place(new Vector2(0, 1), new Vector2(0.3f, 1), new Vector2(0, -100), new Vector2(0, -64));
 
             var reasons = new (Problem pr, string label)[]
             {
-                (Problem.Allergy, "Allergy clash"),
-                (Problem.Dose, "The dose is wrong"),
-                (Problem.OnHold, "This drug should be on hold"),
-                (Problem.WrongPatient, "Wrong patient's chart"),
+                (Problem.Allergy, L.T("Allergy clash")),
+                (Problem.Dose, L.T("The dose is wrong")),
+                (Problem.OnHold, L.T("This drug should be on hold")),
+                (Problem.WrongPatient, L.T("Wrong patient's chart")),
             };
             for (int i = 0; i < reasons.Length; i++)
             {
@@ -793,19 +804,19 @@ namespace NurseShift
             var m = st.tray[i];
             if (st.problem == Problem.None)
             {
-                if (m.Same(st.chart)) Resolve(st, Verdict.Right, "Given safely", st.why);
+                if (m.Same(st.chart)) Resolve(st, Verdict.Right, L.T("Given safely"), st.why);
                 else
                 {
-                    string d = $"You picked {m.Line} ({m.route}); the chart says {st.chart.Line} ({st.chart.route}).";
-                    if (Clashes(st.allergy, m)) d += $" And {m.drug} clashes with the {st.allergy.ToLower()} allergy on the wristband.";
-                    Resolve(st, Verdict.Missed, "Wrong item from the tray", d + " Read the chart against the box, every time.");
+                    string d = L.F("You picked {0} ({1}); the chart says {2} ({3}).", m.Line, m.Route, st.chart.Line, st.chart.Route);
+                    if (Clashes(st.allergy, m)) d += L.F(" And {0} clashes with the {1} allergy on the wristband.", m.Drug, L.T(st.allergy).ToLower());
+                    Resolve(st, Verdict.Missed, L.T("Wrong item from the tray"), d + L.T(" Read the chart against the box, every time."));
                 }
             }
             else if (st.problem == Problem.Dose && st.sensible != null && m.Same(st.sensible))
-                Resolve(st, Verdict.Partial, "Right instinct, wrong fix",
-                    $"You gave the usual dose instead of what was written. {st.why}");
+                Resolve(st, Verdict.Partial, L.T("Right instinct, wrong fix"),
+                    L.F("You gave the usual dose instead of what was written. {0}", st.why));
             else
-                Resolve(st, Verdict.Missed, "This one should not have been given", st.why);
+                Resolve(st, Verdict.Missed, L.T("This one should not have been given"), st.why);
         }
 
         void PickReason(Problem r)
@@ -813,12 +824,12 @@ namespace NurseShift
             if (phase != Phase.Reason || IsBlocked()) return;
             var st = steps[index];
             if (st.problem == Problem.None)
-                Resolve(st, Verdict.Partial, "Nothing wrong here",
-                    "Right patient, drug, dose, route and time. Stopping to ask costs a minute and never hurts anyone - but this one was fine to give.");
+                Resolve(st, Verdict.Partial, L.T("Nothing wrong here"),
+                    L.T("Right patient, drug, dose, route and time. Stopping to ask costs a minute and never hurts anyone - but this one was fine to give."));
             else if (r == st.problem)
-                Resolve(st, Verdict.Right, "Caught it", st.why);
+                Resolve(st, Verdict.Right, L.T("Caught it"), st.why);
             else
-                Resolve(st, Verdict.Partial, "Right to stop", "Stopping was the right call, but look again: " + st.why);
+                Resolve(st, Verdict.Partial, L.T("Right to stop"), L.F("Stopping was the right call, but look again: {0}", st.why));
         }
 
         bool IsBlocked() => Time.unscaledTime < readyAt;
@@ -840,7 +851,7 @@ namespace NurseShift
                         sim.Integrity(2f);
                         p.comfort = Mathf.Min(100f, p.comfort + 2f);
                         if (st.problem == Problem.OnHold) sim.flags.Add("medRoundEnoxHeld");
-                        sim.Say($"Caught: {ProblemName(st.problem)} for {p.name}", Palette.Good);
+                        sim.Say(L.F("Caught: {0} for {1}", ProblemName(st.problem), p.name), Palette.Good);
                         sim.Play("ping");
                     }
                     else
@@ -859,9 +870,9 @@ namespace NurseShift
                     sim.nearMisses++;
                     sim.Integrity(-1.5f);
                     var buddy = Colleague();
-                    string who = buddy != null ? buddy.name : "the second checker";
-                    sim.Log($"{sim.Now}  Medication round: {ProblemName(st.problem)} for {p.name} - caught by {who} at the second check.", Palette.Warn);
-                    sim.Say($"Near miss: {who} stopped it at the second check", Palette.Warn);
+                    string who = buddy != null ? buddy.name : L.T("the second checker");
+                    sim.Log(L.F("{0}  Medication round: {1} for {2} - caught by {3} at the second check.", sim.Now, ProblemName(st.problem), p.name, who), Palette.Warn);
+                    sim.Say(L.F("Near miss: {0} stopped it at the second check", who), Palette.Warn);
                     sim.Play("alert");
                     break;
             }
@@ -872,11 +883,11 @@ namespace NurseShift
         {
             switch (p)
             {
-                case Problem.Allergy: return "an allergy clash";
-                case Problem.Dose: return "a tenfold dose";
-                case Problem.OnHold: return "a drug that was on hold";
-                case Problem.WrongPatient: return "the wrong patient's chart";
-                default: return "the wrong item";
+                case Problem.Allergy: return L.T("an allergy clash");
+                case Problem.Dose: return L.T("a tenfold dose");
+                case Problem.OnHold: return L.T("a drug that was on hold");
+                case Problem.WrongPatient: return L.T("the wrong patient's chart");
+                default: return L.T("the wrong item");
             }
         }
 
@@ -909,7 +920,7 @@ namespace NurseShift
             d.lineSpacing = 6;
 
             bool last = index >= steps.Count - 1;
-            var next = CampaignUI.KeyBtn(panel.transform, 0, last ? "Finish the round  (Enter)" : "Next patient  (Enter)", true, Next, 0, 0, 21);
+            var next = CampaignUI.KeyBtn(panel.transform, 0, last ? L.T("Finish the round  (Enter)") : L.T("Next patient  (Enter)"), true, Next, 0, 0, 21);
             ((RectTransform)next.transform).At(new Vector2(1, 0), new Vector2(1, 0), new Vector2(-24, 24), new Vector2(280, 72));
             StartCoroutine(UIKit.Pop(panel.transform, 0.25f, 0f, 0.97f));
             enter = Next;
@@ -937,12 +948,14 @@ namespace NurseShift
             int right = steps.Count(s => s.verdict == Verdict.Right);
             int errs = steps.Count(s => s.problem != Problem.None);
             int caughtNow = steps.Count(s => s.verdict == Verdict.Right && s.problem != Problem.None);
-            titleText.text = "Round complete";
+            titleText.text = L.T("Round complete");
             Color c = right == steps.Count ? Palette.Good : right >= steps.Count - 1 ? Palette.Warn : Palette.High;
 
-            var big = Label(stage, $"<color={Hex(c)}>{right} of {steps.Count}</color> right first time", 48, Palette.Text, -10, -80, 0, 0, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var big = Label(stage, L.F("<color={0}>{1} of {2}</color> right first time", Hex(c), right, steps.Count), 48, Palette.Text, -10, -80, 0, 0, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             big.textWrappingMode = TextWrappingModes.NoWrap;
-            Label(stage, errs > 0 ? $"{caughtNow} of {errs} prescribing error{(errs == 1 ? "" : "s")} stopped before they reached a patient." : "No errors on the charts tonight.",
+            Label(stage, errs == 1 ? L.F("{0} of {1} prescribing error stopped before it reached a patient.", caughtNow, errs)
+                : errs > 1 ? L.F("{0} of {1} prescribing errors stopped before they reached a patient.", caughtNow, errs)
+                : L.T("No errors on the charts tonight."),
                 22, Palette.TextDim, -86, -124);
 
             float y = -150f;
@@ -954,7 +967,7 @@ namespace NurseShift
                 var dot = UIKit.Panel(row.transform, "Dot", vc, UIKit.Circle);
                 dot.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(20, 0), new Vector2(18, 18));
                 var tx = UIKit.Text(row.transform,
-                    $"<b>Bed {s.p.bedIndex + 1}  {s.p.name}</b>   <color={Hex(Palette.TextDim)}>{s.chart.Line}  ·  {(s.problem == Problem.None ? "fine to give" : ProblemName(s.problem))}</color>",
+                    L.F("<b>Bed {0}  {1}</b>   <color={2}>{3}  ·  {4}</color>", s.p.bedIndex + 1, s.p.name, Hex(Palette.TextDim), s.chart.Line, s.problem == Problem.None ? L.T("fine to give") : ProblemName(s.problem)),
                     20, Palette.Text, TextAlignmentOptions.MidlineLeft);
                 tx.textWrappingMode = TextWrappingModes.NoWrap;
                 tx.overflowMode = TextOverflowModes.Ellipsis;
@@ -964,10 +977,10 @@ namespace NurseShift
                 y -= 74f;
             }
 
-            Label(stage, "The second check by a colleague is a safety net, not the plan. Every stop you make protects someone who is asleep.",
+            Label(stage, L.T("The second check by a colleague is a safety net, not the plan. Every stop you make protects someone who is asleep."),
                 18, Palette.TextDim, y - 10, y - 60);
 
-            var doneBtn = CampaignUI.KeyBtn(stage, 0, $"Back to the ward  (Enter)  ·  {Mathf.RoundToInt(MinutesFor(steps.Count))} min", true, Close, 0, 0, 21);
+            var doneBtn = CampaignUI.KeyBtn(stage, 0, L.F("Back to the ward  (Enter)  ·  {0} min", Mathf.RoundToInt(MinutesFor(steps.Count))), true, Close, 0, 0, 21);
             ((RectTransform)doneBtn.transform).At(new Vector2(1, 0), new Vector2(1, 0), new Vector2(0, 0), new Vector2(420, 76));
             enter = Close;
             esc = Close;
@@ -1000,9 +1013,11 @@ namespace NurseShift
             var l = new List<string>();
             var m = Instance;
             if (m == null || m.checkedCount == 0) return l;
-            l.Add($"Medication rounds: {m.rightFirstTime} of {m.checkedCount} doses checked right first time.");
-            if (m.caught > 0) l.Add($"You stopped {m.caught} prescribing error{(m.caught == 1 ? "" : "s")} before {(m.caught == 1 ? "it" : "they")} reached a patient.");
-            if (m.missed > 0) l.Add($"{m.missed} medication near miss{(m.missed == 1 ? " was" : "es were")} only caught at the second check.");
+            l.Add(L.F("Medication rounds: {0} of {1} doses checked right first time.", m.rightFirstTime, m.checkedCount));
+            if (m.caught == 1) l.Add(L.F("You stopped {0} prescribing error before it reached a patient.", m.caught));
+            else if (m.caught > 1) l.Add(L.F("You stopped {0} prescribing errors before they reached a patient.", m.caught));
+            if (m.missed == 1) l.Add(L.F("{0} medication near miss was only caught at the second check.", m.missed));
+            else if (m.missed > 1) l.Add(L.F("{0} medication near misses were only caught at the second check.", m.missed));
             return l;
         }
     }

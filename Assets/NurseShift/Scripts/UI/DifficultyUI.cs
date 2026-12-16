@@ -65,7 +65,7 @@ namespace NurseShift
         /// </summary>
         public static GameObject BuildTitleToggle(RectTransform parent, Vector2 pos, Action<Difficulty> changed)
         {
-            return TitlePill.Make(parent, "Difficulty", pos, new Vector2(220, 60), "DIFFICULTY  ·  change",
+            return TitlePill.Make(parent, "Difficulty", pos, new Vector2(220, 60), L.T("DIFFICULTY  ·  change"),
                 () => GameDifficulty.Label(GameDifficulty.Level),
                 () => ColorOf(GameDifficulty.Level),
                 () =>

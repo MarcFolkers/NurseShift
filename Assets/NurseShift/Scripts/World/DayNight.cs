@@ -43,7 +43,7 @@ namespace NurseShift
 
         public static bool IsDay => Mode == TimeOfDay.Day;
 
-        public static string Label(TimeOfDay m) => m == TimeOfDay.Day ? "Shift: Day (07:00-15:00)" : "Shift: Night (23:00-07:00)";
+        public static string Label(TimeOfDay m) => m == TimeOfDay.Day ? L.T("Shift: Day (07:00-15:00)") : L.T("Shift: Night (23:00-07:00)");
 
         // ------------------------------------------------------------------ look
 
@@ -77,7 +77,7 @@ namespace NurseShift
             void Refresh()
             {
                 bool d = Mode == TimeOfDay.Day;
-                if (label) label.text = Label(Mode) + "  <size=70%><color=" + UIKit.Hex(Palette.TextDim) + ">change</color></size>";
+                if (label) label.text = Label(Mode) + "  <size=70%><color=" + UIKit.Hex(Palette.TextDim) + ">" + L.T("change") + "</color></size>";
                 if (icon) icon.color = d ? Palette.Accent : Palette.Calm;
                 if (iconGlow) iconGlow.color = Palette.A(d ? Palette.Accent : Palette.Calm, 0.45f);
             }

@@ -91,23 +91,23 @@ namespace NurseShift
             var logo = UIKit.Text(bar.transform, "<b>NURSE</b><color=" + UIKit.Hex(Palette.Accent) + ">SHIFT</color>", 30, Palette.Text, TextAlignmentOptions.Left);
             logo.characterSpacing = 6;
             logo.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(26, 26), new Vector2(360, -6));
-            subText = UIKit.Text(bar.transform, "Ward 4B  |  " + (ShiftSim.StartHour == 7 ? "Day shift" : "Night shift") + "  |  You are the nurse in charge", 15, Palette.TextDim, TextAlignmentOptions.Left);
+            subText = UIKit.Text(bar.transform, L.F("Ward 4B  |  {0}  |  You are the nurse in charge", ShiftSim.StartHour == 7 ? L.T("Day shift") : L.T("Night shift")), 15, Palette.TextDim, TextAlignmentOptions.Left);
             subText.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(28, 4), new Vector2(520, -44));
 
             clockText = UIKit.Text(bar.transform, "23:00", 44, Palette.Text, TextAlignmentOptions.Center, FontStyles.Bold);
             clockText.rectTransform.At(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -2), new Vector2(240, 54));
             var sb = UIKit.Bar(bar.transform, Palette.A(Palette.PanelLine, 0.8f), Palette.Accent, out shiftFill);
             sb.rectTransform.At(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -58), new Vector2(300, 7));
-            shiftText = UIKit.Text(bar.transform, "8h left", 13, Palette.TextDim, TextAlignmentOptions.Center);
+            shiftText = UIKit.Text(bar.transform, L.T("8h left"), 13, Palette.TextDim, TextAlignmentOptions.Center);
             shiftText.rectTransform.At(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -66), new Vector2(300, 20));
 
             doctorText = UIKit.Text(bar.transform, "", 15, Palette.TextDim, TextAlignmentOptions.Right);
             doctorText.rectTransform.Place(new Vector2(1, 0), new Vector2(1, 1), new Vector2(-480, 10), new Vector2(-26, -10));
             doctorText.alignment = TextAlignmentOptions.MidlineRight;
 
-            var back = UIKit.Btn(bar.transform, "Back to the ward  (Tab)", Palette.Accent, Palette.Panel, 17, () => onClose?.Invoke(), out _);
+            var back = UIKit.Btn(bar.transform, L.T("Back to the ward  (Tab)"), Palette.Accent, Palette.Panel, 17, () => onClose?.Invoke(), out _);
             ((RectTransform)back.transform).At(new Vector2(0.5f, 0.5f), new Vector2(0, 0.5f), new Vector2(170, 4), new Vector2(250, 48));
-            var wait = UIKit.Btn(bar.transform, "Wait 15 min", Palette.PanelRaised, Palette.Text, 17, () => onWait?.Invoke(), out _);
+            var wait = UIKit.Btn(bar.transform, L.T("Wait 15 min"), Palette.PanelRaised, Palette.Text, 17, () => onWait?.Invoke(), out _);
             ((RectTransform)wait.transform).At(new Vector2(0.5f, 0.5f), new Vector2(1, 0.5f), new Vector2(-170, 4), new Vector2(170, 48));
         }
 
@@ -120,10 +120,10 @@ namespace NurseShift
         {
             var panel = UIKit.Card(root, "Patients", Palette.A(Palette.Panel, 0.82f), Palette.A(Palette.PanelLine, 0.8f));
             ((RectTransform)panel.transform.parent.parent).Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(6, 6), new Vector2(420, -92));
-            var title = UIKit.Text(panel.transform, "PATIENTS", 15, Palette.TextDim, TextAlignmentOptions.Left, FontStyles.Bold);
+            var title = UIKit.Text(panel.transform, L.T("PATIENTS"), 15, Palette.TextDim, TextAlignmentOptions.Left, FontStyles.Bold);
             title.characterSpacing = 8;
             title.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(18, -40), new Vector2(-18, -12));
-            var hint = UIKit.Text(panel.transform, "click a patient or a bed", 12, Palette.A(Palette.TextDim, 0.7f), TextAlignmentOptions.Right);
+            var hint = UIKit.Text(panel.transform, L.T("click a patient or a bed"), 12, Palette.A(Palette.TextDim, 0.7f), TextAlignmentOptions.Right);
             hint.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(18, -38), new Vector2(-18, -14));
 
             listContent = UIKit.Node("List", panel.transform).Place(Vector2.zero, Vector2.one, new Vector2(10, 10), new Vector2(-10, -46));
@@ -152,12 +152,12 @@ namespace NurseShift
             bed.raycastTarget = false;
             var bn = UIKit.Text(bed.transform, (p.bedIndex + 1).ToString(), 17, Palette.Text, TextAlignmentOptions.Center, FontStyles.Bold);
             bn.rectTransform.Fill();
-            if (p.bedIndex >= 6) bn.text = "C";
+            if (p.bedIndex >= 6) bn.text = L.T("C");
 
             c.name = UIKit.Text(border.transform, p.name, 20, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             c.name.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(66, -40), new Vector2(-96, -12));
             c.name.textWrappingMode = TextWrappingModes.NoWrap;
-            c.sub = UIKit.Text(border.transform, $"{p.age}  |  {p.diagnosis}", 14, Palette.TextDim);
+            c.sub = UIKit.Text(border.transform, p.age + "  |  " + p.diagnosis, 14, Palette.TextDim);
             c.sub.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(66, -62), new Vector2(-96, -38));
             c.sub.textWrappingMode = TextWrappingModes.NoWrap;
             c.sub.overflowMode = TextOverflowModes.Ellipsis;
@@ -216,7 +216,7 @@ namespace NurseShift
             detailGroup = outer.gameObject.AddComponent<CanvasGroup>();
             var t = panel.transform;
 
-            dBed = UIKit.Text(t, "BED 1", 13, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            dBed = UIKit.Text(t, L.F("BED {0}", 1), 13, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             dBed.characterSpacing = 6;
             dBed.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(22, -36), new Vector2(-22, -14));
             dName = UIKit.Text(t, "", 30, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
@@ -242,7 +242,7 @@ namespace NurseShift
                 int row = i / 4, col = i % 4;
                 var tile = UIKit.Panel(t, "Vital " + labels[i], Palette.A(Palette.PanelLine, 0.55f));
                 tile.rectTransform.At(new Vector2(0, 1), new Vector2(0, 1), new Vector2(18 + col * 102, -252 - row * 74), new Vector2(96, 66));
-                var l = UIKit.Text(tile.transform, labels[i], 11, Palette.TextDim, TextAlignmentOptions.Top, FontStyles.Bold);
+                var l = UIKit.Text(tile.transform, L.T(labels[i]), 11, Palette.TextDim, TextAlignmentOptions.Top, FontStyles.Bold);
                 l.characterSpacing = 3;
                 l.rectTransform.Fill(6);
                 var v = UIKit.Text(tile.transform, "--", 22, Palette.Text, TextAlignmentOptions.Bottom, FontStyles.Bold);
@@ -264,7 +264,7 @@ namespace NurseShift
             dAssign.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(22, 186), new Vector2(-22, 210));
 
             var kinds = new[] { TaskKind.Observe, TaskKind.Comfort, TaskKind.Escalate, TaskKind.Treat };
-            string[] names = { "Take observations", "Comfort care", "Escalate to doctor", "Give treatment" };
+            string[] names = { L.T("Take observations"), L.T("Comfort care"), L.T("Escalate to doctor"), L.T("Give treatment") };
             for (int i = 0; i < kinds.Length; i++)
             {
                 var k = kinds[i];
@@ -287,7 +287,7 @@ namespace NurseShift
             {
                 // pick the best free colleague automatically (you do your own tasks at the bedside)
                 var auto = sim.staff.Where(x => x.role != Role.Charge && x.Available && x.CanDo(k)).OrderBy(x => x.fatigue).FirstOrDefault();
-                if (auto == null) { sim.Say("Nobody is free. Do it yourself at the bedside, or wait.", Palette.TextDim); audioFx.Play("deny"); return; }
+                if (auto == null) { sim.Say(L.T("Nobody is free. Do it yourself at the bedside, or wait."), Palette.TextDim); audioFx.Play("deny"); return; }
                 s = auto;
             }
             if (sim.Assign(s, selectedPatient, k))
@@ -330,7 +330,7 @@ namespace NurseShift
             c.role.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(14, -78), new Vector2(-10, -48));
             c.task = UIKit.Text(border.transform, "", 13, Palette.Good, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             c.task.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(14, -114), new Vector2(-10, -80));
-            var fl = UIKit.Text(border.transform, "fatigue", 10, Palette.TextDim, TextAlignmentOptions.BottomLeft);
+            var fl = UIKit.Text(border.transform, L.T("fatigue"), 10, Palette.TextDim, TextAlignmentOptions.BottomLeft);
             fl.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(14, 20), new Vector2(-10, 34));
             var fb = UIKit.Bar(border.transform, Palette.A(Palette.PanelLine, 0.9f), Palette.Warn, out c.fatigueFill);
             fb.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(14, 12), new Vector2(-34, 17));
@@ -395,9 +395,9 @@ namespace NurseShift
 
         string Ago(float minutes)
         {
-            if (minutes < 1) return "just now";
+            if (minutes < 1) return L.T("just now");
             int m = Mathf.RoundToInt(minutes);
-            return m < 60 ? $"{m}m ago" : $"{m / 60}h{m % 60:00} ago";
+            return m < 60 ? L.F("{0}m ago", m) : L.F("{0}h{1:00} ago", m / 60, m % 60);
         }
 
         TextMeshProUGUI subText;
@@ -406,12 +406,12 @@ namespace NurseShift
         {
             if (sim == null) return;
             clockText.text = sim.Now;
-            if (subText) subText.text = "Ward 4B  |  " + (ShiftSim.StartHour == 7 ? "Day shift" : "Night shift") + "  |  You are the nurse in charge";
+            if (subText) subText.text = L.F("Ward 4B  |  {0}  |  You are the nurse in charge", ShiftSim.StartHour == 7 ? L.T("Day shift") : L.T("Night shift"));
             UIKit.SetBar(shiftFill, sim.minute / ShiftSim.ShiftLength);
             float left = ShiftSim.ShiftLength - sim.minute;
-            shiftText.text = $"{Mathf.FloorToInt(left / 60)}h {Mathf.FloorToInt(left % 60):00}m until " + ShiftSim.NextTeam + "  -  time stands still while the board is open";
+            shiftText.text = L.F("{0}h {1:00}m until {2}  -  time stands still while the board is open", Mathf.FloorToInt(left / 60), Mathf.FloorToInt(left % 60), ShiftSim.NextTeam);
             int waiting = sim.patients.Count(p => p.doctorRequested && !p.planPrescribed && p.Active);
-            doctorText.text = $"Dr. Kemal (on call for 9 wards)\n<color={UIKit.Hex(waiting > 0 ? Palette.Warn : Palette.Good)}>{(waiting > 0 ? waiting + " review(s) pending" : "available by phone")}</color>";
+            doctorText.text = L.T("Dr. Kemal (on call for 9 wards)") + "\n<color=" + UIKit.Hex(waiting > 0 ? Palette.Warn : Palette.Good) + ">" + (waiting > 0 ? L.F("{0} review(s) pending", waiting) : L.T("available by phone")) + "</color>";
 
             foreach (var kv in cards) RefreshCard(kv.Key, kv.Value);
             foreach (var kv in staffCards) RefreshStaff(kv.Key, kv.Value);
@@ -425,21 +425,21 @@ namespace NurseShift
             c.stripe.color = p.Active ? status : Palette.Stale;
             c.newsBg.color = p.Active ? status : Palette.A(Palette.Stale, 0.4f);
             c.news.text = !p.Active ? "-" : (stale ? "?" : p.observedNews.ToString());
-            c.obsAge.text = p.Active ? (p.hasObs ? "obs " + Ago(p.ObsAge(sim.minute)) : "no obs") : "";
+            c.obsAge.text = p.Active ? (p.hasObs ? L.F("obs {0}", Ago(p.ObsAge(sim.minute))) : L.T("no obs")) : "";
             c.border.color = p == selectedPatient ? Palette.Cyan : Palette.A(Palette.PanelLine, 0.9f);
             c.face.color = p == selectedPatient ? Color.Lerp(Palette.PanelRaised, Palette.Cyan, 0.08f) : Palette.PanelRaised;
 
             string tag;
             Color tc;
-            if (p.dead) { tag = p.condition == Condition.Palliative ? $"DIED {ShiftSim.Clock(p.deathMinute)}" : $"DIED {ShiftSim.Clock(p.deathMinute)}"; tc = Palette.TextDim; }
-            else if (p.icu) { tag = "TRANSFERRED TO ICU"; tc = Palette.High; }
-            else if (p.inArrest) { tag = "EMERGENCY"; tc = Palette.Critical; }
-            else if (p.callBell) { tag = $"CALL BELL  {Mathf.RoundToInt(sim.minute - p.callBellSince)}m"; tc = Palette.Accent; }
-            else if (p.fell) { tag = "FELL - INJURED"; tc = Palette.Critical; }
-            else if (p.doctorRequested && !p.planPrescribed) { tag = $"DOCTOR ~{ShiftSim.Clock(p.doctorArrivesAt)}"; tc = Palette.Warn; }
-            else if (p.planPrescribed && !p.treated) { tag = "TREATMENT PRESCRIBED"; tc = Palette.High; }
-            else if (p.treated) { tag = "TREATED"; tc = Palette.Good; }
-            else if (p.sitter) { tag = "1:1 SITTER"; tc = Palette.CurtainAlt; }
+            if (p.dead) { tag = L.F("DIED {0}", ShiftSim.Clock(p.deathMinute)); tc = Palette.TextDim; }
+            else if (p.icu) { tag = L.T("TRANSFERRED TO ICU"); tc = Palette.High; }
+            else if (p.inArrest) { tag = L.T("EMERGENCY"); tc = Palette.Critical; }
+            else if (p.callBell) { tag = L.F("CALL BELL  {0}m", Mathf.RoundToInt(sim.minute - p.callBellSince)); tc = Palette.Accent; }
+            else if (p.fell) { tag = L.T("FELL - INJURED"); tc = Palette.Critical; }
+            else if (p.doctorRequested && !p.planPrescribed) { tag = L.F("DOCTOR ~{0}", ShiftSim.Clock(p.doctorArrivesAt)); tc = Palette.Warn; }
+            else if (p.planPrescribed && !p.treated) { tag = L.T("TREATMENT PRESCRIBED"); tc = Palette.High; }
+            else if (p.treated) { tag = L.T("TREATED"); tc = Palette.Good; }
+            else if (p.sitter) { tag = L.T("1:1 SITTER"); tc = Palette.CurtainAlt; }
             else { tag = ""; tc = Palette.TextDim; }
             var working = sim.staff.FirstOrDefault(s => s.task != null && s.task.patient == p);
             if (working != null && p.Active && !p.inArrest) { tag = $"{working.name.ToUpper()}: {ShiftSim.Verb(working.task.kind).ToUpper()}"; tc = NurseView.TaskColor(working.task.kind); }
@@ -458,12 +458,12 @@ namespace NurseShift
             if (s.task != null)
             {
                 int left = Mathf.CeilToInt(s.task.end - sim.minute);
-                c.task.text = $"{s.task.label}\n<size=11><color={UIKit.Hex(Palette.TextDim)}>{left} min left</color></size>";
+                c.task.text = s.task.label + "\n<size=11><color=" + UIKit.Hex(Palette.TextDim) + ">" + L.F("{0} min left", left) + "</color></size>";
                 c.task.color = NurseView.TaskColor(s.task.kind);
             }
             else
             {
-                c.task.text = "Available";
+                c.task.text = L.T("Available");
                 c.task.color = Palette.Good;
             }
         }
@@ -472,23 +472,23 @@ namespace NurseShift
         {
             var p = selectedPatient;
             if (p == null) return;
-            dBed.text = p.bedIndex < 6 ? $"BED {p.bedIndex + 1}" : "CORRIDOR BAY";
+            dBed.text = p.bedIndex < 6 ? L.F("BED {0}", p.bedIndex + 1) : L.T("CORRIDOR BAY");
             dName.text = p.name;
-            dSub.text = $"{p.age} years  |  {p.diagnosis}" + (p.dnacpr ? $"  |  <color={UIKit.Hex(Palette.Critical)}>DNACPR</color>" : "");
+            dSub.text = L.F("{0} years  |  {1}", p.age, p.diagnosis) + (p.dnacpr ? "  |  <color=" + UIKit.Hex(Palette.Critical) + ">" + L.T("DNACPR") + "</color>" : "");
             dSummary.text = p.summary;
-            if (p.notesKnown) { dNote.text = "<b>HANDOVER:</b> " + p.handoverNote; dNote.color = Palette.Accent; dNoteBg.color = Palette.A(Palette.Accent, 0.12f); }
-            else { dNote.text = "<b>HANDOVER:</b> no details passed on for this patient."; dNote.color = Palette.TextDim; dNoteBg.color = Palette.A(Palette.PanelLine, 0.4f); }
+            if (p.notesKnown) { dNote.text = "<b>" + L.T("HANDOVER:") + "</b> " + p.handoverNote; dNote.color = Palette.Accent; dNoteBg.color = Palette.A(Palette.Accent, 0.12f); }
+            else { dNote.text = "<b>" + L.T("HANDOVER:") + "</b> " + L.T("no details passed on for this patient."); dNote.color = Palette.TextDim; dNoteBg.color = Palette.A(Palette.PanelLine, 0.4f); }
 
             bool stale = p.ObsStale(sim.minute);
             dObsTitle.text = p.hasObs
-                ? $"OBSERVATIONS  {ShiftSim.Clock(p.lastObsMin)}  ({Ago(p.ObsAge(sim.minute))}){(stale ? "  -  OUT OF DATE" : "")}"
-                : "OBSERVATIONS  -  none";
+                ? L.F("OBSERVATIONS  {0}  ({1})", ShiftSim.Clock(p.lastObsMin), Ago(p.ObsAge(sim.minute))) + (stale ? L.T("  -  OUT OF DATE") : "")
+                : L.T("OBSERVATIONS  -  none");
             dObsTitle.color = stale ? Palette.High : Palette.TextDim;
 
             var v = p.observed;
             string[] vals =
             {
-                Mathf.RoundToInt(v.rr).ToString(), Mathf.RoundToInt(v.spo2) + "%", v.onO2 ? "O2" : "Air",
+                Mathf.RoundToInt(v.rr).ToString(), Mathf.RoundToInt(v.spo2) + "%", v.onO2 ? "O2" : L.T("Air"),
                 Mathf.RoundToInt(v.sbp).ToString(), Mathf.RoundToInt(v.hr).ToString(),
                 v.avpu == Avpu.Alert ? "A" : (v.avpu == Avpu.Confused ? "C" : v.avpu.ToString().Substring(0, 1)),
                 v.temp.ToString("0.0")
@@ -508,24 +508,24 @@ namespace NurseShift
             }
             dNewsBg.color = Palette.ForNews(p.observedNews, stale);
             dNews.text = (stale ? "?" : p.observedNews.ToString()) + "<size=11>\nNEWS2</size>";
-            dGuidance.text = stale ? "These numbers are old. You don't know how this patient is now." : News2.Guidance(p.observedNews);
+            dGuidance.text = stale ? L.T("These numbers are old. You don't know how this patient is now.") : News2.Guidance(p.observedNews);
             dGuidance.color = stale ? Palette.High : Palette.ForNews(p.observedNews);
-            if (p.scale2 && p.notesKnown && !stale) dGuidance.text += "\n<size=12><color=" + UIKit.Hex(Palette.TextDim) + ">SpO2 scale 2: target 88-92%</color></size>";
+            if (p.scale2 && p.notesKnown && !stale) dGuidance.text += "\n<size=12><color=" + UIKit.Hex(Palette.TextDim) + ">" + L.T("SpO2 scale 2: target 88-92%") + "</color></size>";
 
             string st;
-            if (p.dead) st = p.condition == Condition.Palliative ? $"Died at {ShiftSim.Clock(p.deathMinute)}." : $"Died at {ShiftSim.Clock(p.deathMinute)}.";
-            else if (p.icu) st = "Transferred to intensive care.";
-            else if (p.treated) st = $"Treated: {p.treatText}.";
-            else if (p.planPrescribed) st = $"<color={UIKit.Hex(Palette.High)}>Prescribed: {p.planText}. Give the treatment.</color>";
-            else if (p.doctorRequested) st = $"Doctor expected around {ShiftSim.Clock(p.doctorArrivesAt)}.";
-            else st = p.dnacpr ? "Comfort care. The doctor can prescribe medicines for symptoms." : "Not reviewed by a doctor tonight.";
-            st += $"\n<color={UIKit.Hex(Palette.TextDim)}>Comfort</color> <color={UIKit.Hex(p.comfort > 55 ? Palette.Good : p.comfort > 30 ? Palette.Warn : Palette.Critical)}>{ComfortWord(p.comfort)}</color>";
-            if (p.condition == Condition.HipDelirium && !p.sitter && (p.comfort < 40 || p.sedated) && p.Active) st += $"  <color={UIKit.Hex(Palette.Critical)}>- restless, at risk of falling</color>";
+            if (p.dead) st = L.F("Died at {0}.", ShiftSim.Clock(p.deathMinute));
+            else if (p.icu) st = L.T("Transferred to intensive care.");
+            else if (p.treated) st = L.F("Treated: {0}.", p.treatText);
+            else if (p.planPrescribed) st = "<color=" + UIKit.Hex(Palette.High) + ">" + L.F("Prescribed: {0}. Give the treatment.", p.planText) + "</color>";
+            else if (p.doctorRequested) st = L.F("Doctor expected around {0}.", ShiftSim.Clock(p.doctorArrivesAt));
+            else st = p.dnacpr ? L.T("Comfort care. The doctor can prescribe medicines for symptoms.") : L.T("Not reviewed by a doctor tonight.");
+            st += "\n<color=" + UIKit.Hex(Palette.TextDim) + ">" + L.T("Comfort") + "</color> <color=" + UIKit.Hex(p.comfort > 55 ? Palette.Good : p.comfort > 30 ? Palette.Warn : Palette.Critical) + ">" + ComfortWord(p.comfort) + "</color>";
+            if (p.condition == Condition.HipDelirium && !p.sitter && (p.comfort < 40 || p.sedated) && p.Active) st += "  <color=" + UIKit.Hex(Palette.Critical) + ">" + L.T("- restless, at risk of falling") + "</color>";
             dStatus.text = st;
             dStatus.color = Palette.Cyan;
 
             var who = selectedStaff != null && selectedStaff.Available && selectedStaff.role != Role.Charge ? selectedStaff : null;
-            dAssign.text = who != null ? $"Assign to <color={UIKit.Hex(Palette.Accent)}><b>{who.name}</b></color> (or pick someone below)" : "Pick a free team member below, or I'll choose one";
+            dAssign.text = who != null ? L.F("Assign to {0} (or pick someone below)", "<color=" + UIKit.Hex(Palette.Accent) + "><b>" + who.name + "</b></color>") : L.T("Pick a free team member below, or I'll choose one");
 
             foreach (var kv in actionButtons)
             {
@@ -533,17 +533,17 @@ namespace NurseShift
                 var (b, label, sub) = kv.Value;
                 var anyone = sim.staff.Where(x => x.role != Role.Charge && x.Available && x.CanDo(k)).OrderBy(x => x.fatigue).FirstOrDefault();
                 var tester = who != null && who.role != Role.Charge && who.CanDo(k) ? who : anyone;
-                string why = tester == null ? "No colleague free - do it yourself" : sim.CanAssign(tester, p, k);
+                string why = tester == null ? L.T("No colleague free - do it yourself") : sim.CanAssign(tester, p, k);
                 b.interactable = why == null;
                 float dur = tester != null ? tester.DurationFor(ShiftSim.BaseMinutes(k)) : ShiftSim.BaseMinutes(k);
-                sub.text = why ?? $"{Mathf.RoundToInt(dur)} min  -  {(tester != null ? tester.name : "")}";
-                if (k == TaskKind.Escalate) label.text = p.hasObs && !stale && p.observedNews >= 7 && !p.dnacpr ? "Rapid response!" : "Escalate to doctor";
-                if (k == TaskKind.Comfort) label.text = p.condition == Condition.Palliative ? "End of life care" : "Comfort care";
+                sub.text = why ?? L.F("{0} min  -  {1}", Mathf.RoundToInt(dur), tester != null ? tester.name : "");
+                if (k == TaskKind.Escalate) label.text = p.hasObs && !stale && p.observedNews >= 7 && !p.dnacpr ? L.T("Rapid response!") : L.T("Escalate to doctor");
+                if (k == TaskKind.Comfort) label.text = p.condition == Condition.Palliative ? L.T("End of life care") : L.T("Comfort care");
             }
             detailGroup.alpha = 1f;
         }
 
-        static string ComfortWord(float c) => c > 75 ? "settled" : c > 55 ? "okay" : c > 30 ? "uncomfortable" : "distressed";
+        static string ComfortWord(float c) => c > 75 ? L.T("settled") : c > 55 ? L.T("okay") : c > 30 ? L.T("uncomfortable") : L.T("distressed");
     }
 
 }

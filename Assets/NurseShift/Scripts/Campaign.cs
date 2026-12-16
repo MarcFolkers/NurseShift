@@ -215,6 +215,7 @@ namespace NurseShift
 
         // ------------------------------------------------------------------ nights
 
+        // NOTE: static tables keep English; translate where shown (L.T(def.title), L.T(u.name), L.T(b.desc)...).
         public static readonly NightDef[] NightDefs =
         {
             new NightDef { n = 1, day = "Monday", title = "First night in charge", difficulty = 2,
@@ -240,7 +241,11 @@ namespace NurseShift
                 tonight = new[] { "Patients deteriorate 40% slower...", "...except one", "The last night of your week" } },
         };
 
+        /// <summary>The night's static definition. Its texts are English keys: show them with L.T(def.title) etc.</summary>
         public static NightDef Def(int n) => NightDefs[Mathf.Clamp(n, 1, Nights) - 1];
+
+        /// <summary>Short day name for a night ("Mon" / "ma").</summary>
+        public static string DayShort(int n) => L.T(Def(n).day.Substring(0, 3));
 
         // ------------------------------------------------------------------ upgrades
 
@@ -280,8 +285,8 @@ namespace NurseShift
         public static bool CanBuy(UpgradeDef u, out string why)
         {
             why = null;
-            if (Level(u.id) >= u.maxLevel) { why = u.consumable ? "Booked" : u.maxLevel > 1 ? "Max level" : "Owned"; return false; }
-            if (Save.budget < u.price) { why = "Not enough budget"; return false; }
+            if (Level(u.id) >= u.maxLevel) { why = u.consumable ? L.T("Booked") : u.maxLevel > 1 ? L.T("Max level") : L.T("Owned"); return false; }
+            if (Save.budget < u.price) { why = L.T("Not enough budget"); return false; }
             return true;
         }
 
@@ -324,20 +329,20 @@ namespace NurseShift
 
         public static string NightRank(float avg)
         {
-            if (avg >= 4.5f) return "Matron material";
-            if (avg >= 3.75f) return "Ward sister";
-            if (avg >= 3f) return "Charge nurse";
-            if (avg >= 2f) return "Staff nurse";
-            return "Student nurse";
+            if (avg >= 4.5f) return L.T("Matron material");
+            if (avg >= 3.75f) return L.T("Ward sister");
+            if (avg >= 3f) return L.T("Charge nurse");
+            if (avg >= 2f) return L.T("Staff nurse");
+            return L.T("Student nurse");
         }
 
         public static string CareerRank(int totalStars)
         {
-            if (totalStars >= 19) return "Matron";
-            if (totalStars >= 15) return "Ward sister";
-            if (totalStars >= 10) return "Charge nurse";
-            if (totalStars >= 5) return "Staff nurse";
-            return "Student nurse";
+            if (totalStars >= 19) return L.T("Matron");
+            if (totalStars >= 15) return L.T("Ward sister");
+            if (totalStars >= 10) return L.T("Charge nurse");
+            if (totalStars >= 5) return L.T("Staff nurse");
+            return L.T("Student nurse");
         }
 
         public static int StarsFor(float safety, float team, float integ, bool unexpectedDeath)
@@ -403,14 +408,14 @@ namespace NurseShift
             {
                 lina.skill = Mathf.Clamp(0.85f + (conf - StartLina) * 0.03f, 0.7f, 1.1f);
                 lina.morale = Mathf.Clamp(0.6f + (conf - StartLina) * 0.04f, 0.3f, 0.92f);
-                if (conf >= 7) lina.roleLabel = "Nurse, growing into the job";
+                if (conf >= 7) lina.roleLabel = L.T("Nurse, growing into the job");
             }
 
             if (n == 2)
             {
                 var sam = sim.S("Sam");
-                if (sam != null) { sam.present = false; sam.leaveAt = -2f; sam.roleLabel = "Off sick tonight"; }
-                sim.AddStaff(new Staff { name = "Ruth", roleLabel = "Agency nurse, from 01:00", role = Role.Agency, scrub = Palette.ScrubAgency, skin = Palette.Skin[1], femaleHair = true, fatigue = 0.2f, morale = 0.55f, skill = 0.8f, present = false, arriveAt = 120f, stationSlot = 4 });
+                if (sam != null) { sam.present = false; sam.leaveAt = -2f; sam.roleLabel = L.T("Off sick tonight"); }
+                sim.AddStaff(new Staff { name = "Ruth", roleLabel = L.T("Agency nurse, from 01:00"), role = Role.Agency, scrub = Palette.ScrubAgency, skin = Palette.Skin[1], femaleHair = true, fatigue = 0.2f, morale = 0.55f, skill = 0.8f, present = false, arriveAt = 120f, stationSlot = 4 });
             }
 
             // ---- upgrades
@@ -423,7 +428,7 @@ namespace NurseShift
             }
             if (Level("bankHca") > 0)
             {
-                sim.AddStaff(new Staff { name = "Precious", roleLabel = "Bank HCA (booked)", role = Role.HCA, scrub = Palette.ScrubHca, skin = Palette.Skin[2], femaleHair = true, fatigue = 0.1f, morale = 0.75f, skill = 1f + lvlTraining * 0.06f, stationSlot = 5 });
+                sim.AddStaff(new Staff { name = "Precious", roleLabel = L.T("Bank HCA (booked)"), role = Role.HCA, scrub = Palette.ScrubHca, skin = Palette.Skin[2], femaleHair = true, fatigue = 0.1f, morale = 0.75f, skill = 1f + lvlTraining * 0.06f, stationSlot = 5 });
             }
             sim.telemetrySlots += Level("telemetry");
             if (Level("obsMachine") > 0)
@@ -444,7 +449,7 @@ namespace NurseShift
                     if (p.trend > 0) p.trend *= 1.2f;
                 }
                 var nowak = Dilemmas.MakeNowak();
-                nowak.handoverNote = "Arrived from ED at 22:30 because there was nowhere else. " + nowak.handoverNote;
+                nowak.handoverNote = L.T("Arrived from ED at 22:30 because there was nowhere else.") + " " + nowak.handoverNote;
                 sim.AddPatient(nowak);
                 nowak.nextBellAt = 35f;
                 sim.flags.Add("tookNowak");
@@ -476,7 +481,7 @@ namespace NurseShift
 
             sim.log.Clear();
             var d = Def(n);
-            sim.Log($"23:00  Night {n} of {Nights}, {d.day}: {d.title}. You take charge of Ward 4B: {sim.patients.Count} patients.", Palette.Calm);
+            sim.Log(L.F("23:00  Night {0} of {1}, {2}: {3}. You take charge of Ward 4B: {4} patients.", n, Nights, L.T(d.day), L.T(d.title), sim.patients.Count), Palette.Calm);
         }
 
         static Patient ByCond(ShiftSim sim, Condition c)
@@ -489,7 +494,8 @@ namespace NurseShift
         {
             if (p == null) return;
             p.shortName = shortName; p.name = name; p.age = age; p.female = female;
-            p.diagnosis = diagnosis; p.summary = summary; p.handoverNote = handover;
+            // the roster texts below are English keys, translated here
+            p.diagnosis = L.T(diagnosis); p.summary = L.T(summary); p.handoverNote = L.T(handover);
             p.severity = severity; p.trend = trend;
             p.skin = Palette.Skin[Mathf.Clamp(skin, 0, Palette.Skin.Length - 1)];
         }
@@ -497,7 +503,7 @@ namespace NurseShift
         static void Continue(Patient p, string summary, string handover, float severity, float trend)
         {
             if (p == null) return;
-            p.summary = summary; p.handoverNote = handover; p.severity = severity; p.trend = trend;
+            p.summary = L.T(summary); p.handoverNote = L.T(handover); p.severity = severity; p.trend = trend;
         }
 
         static void ApplyRoster(ShiftSim sim, int n)
@@ -572,20 +578,20 @@ namespace NurseShift
         /// <summary>Name of the dying patient's relative for dilemma text.</summary>
         public static string Relative(Patient p)
         {
-            if (p == null) return "the family";
+            if (p == null) return L.T("the family");
             switch (p.shortName)
             {
                 case "de Vries": return "Anna";
                 case "Bos": return "Els";
                 case "van Dijk": return "Iris";
                 case "Meijer": return "Marco";
-                default: return "the family";
+                default: return L.T("the family");
             }
         }
 
-        public static string He(Patient p) => p != null && p.female ? "she" : "he";
-        public static string His(Patient p) => p != null && p.female ? "her" : "his";
-        public static string Him(Patient p) => p != null && p.female ? "her" : "him";
+        public static string He(Patient p) => p != null && p.female ? L.Pick("she", "ze") : L.Pick("he", "hij");
+        public static string His(Patient p) => p != null && p.female ? L.Pick("her", "haar") : L.Pick("his", "zijn");
+        public static string Him(Patient p) => p != null && p.female ? L.Pick("her", "haar") : L.Pick("him", "hem");
 
         // ------------------------------------------------------------------ morning: record the night
 
@@ -689,11 +695,11 @@ namespace NurseShift
                 // ---- budget
                 int baseEarn = 40, scoreEarn = Mathf.RoundToInt(10f * (r.safety + r.team + r.integ)), starEarn = 20 * r.stars;
                 int inspEarn = r.inspectionPassed ? 60 : 0, trustEarn = 5 * Trust;
-                r.earnLines.Add($"Night shift allowance<pos=70%>{baseEarn}");
-                r.earnLines.Add($"Scores ({r.safety:0.#} + {r.team:0.#} + {r.integ:0.#}) x 10<pos=70%>{scoreEarn}");
-                r.earnLines.Add($"{r.stars} star{(r.stars == 1 ? "" : "s")} x 20<pos=70%>{starEarn}");
-                if (r.inspection) r.earnLines.Add($"Inspection {(r.inspectionPassed ? "passed" : "failed")}<pos=70%>{inspEarn}");
-                r.earnLines.Add($"Manager's trust ({Trust}/10) x 5<pos=70%>{trustEarn}");
+                r.earnLines.Add(L.F("Night shift allowance<pos=70%>{0}", baseEarn));
+                r.earnLines.Add(L.F("Scores ({0:0.#} + {1:0.#} + {2:0.#}) x 10<pos=70%>{3}", r.safety, r.team, r.integ, scoreEarn));
+                r.earnLines.Add(L.F(r.stars == 1 ? "{0} star x 20<pos=70%>{1}" : "{0} stars x 20<pos=70%>{1}", r.stars, starEarn));
+                if (r.inspection) r.earnLines.Add(L.F(r.inspectionPassed ? "Inspection passed<pos=70%>{0}" : "Inspection failed<pos=70%>{0}", inspEarn));
+                r.earnLines.Add(L.F("Manager's trust ({0}/10) x 5<pos=70%>{1}", Trust, trustEarn));
                 int total = baseEarn + scoreEarn + starEarn + inspEarn + trustEarn;
 
                 // consumables are used up
@@ -711,11 +717,11 @@ namespace NurseShift
 
                 // new badges pay a bonus
                 foreach (var b in earnedBadges) if (!s.badges.Contains(b)) { s.badges.Add(b); r.newBadges.Add(b); }
-                if (r.newBadges.Count > 0) { r.earnLines.Add($"New badges x 15<pos=70%>{15 * r.newBadges.Count}"); total += 15 * r.newBadges.Count; }
+                if (r.newBadges.Count > 0) { r.earnLines.Add(L.F("New badges x 15<pos=70%>{0}", 15 * r.newBadges.Count)); total += 15 * r.newBadges.Count; }
 
                 // a replay only pays what it beats
                 int pay = Mathf.Max(0, total - s.earned[i]);
-                if (s.earned[i] > 0) r.earnLines.Add($"Already paid for this night<pos=70%>-{total - pay}");
+                if (s.earned[i] > 0) r.earnLines.Add(L.F("Already paid for this night<pos=70%>-{0}", total - pay));
                 s.earned[i] = Mathf.Max(s.earned[i], total);
                 s.budget += pay;
                 s.earnedTotal += pay;
@@ -741,53 +747,66 @@ namespace NurseShift
             var l = new List<StoryMessage>();
             int lina = Lina, trust = Trust;
             int prevStars = n >= 2 ? Save.stars[n - 2] : 0;
-            StoryMessage Email(string subject, string body) => new StoryMessage { kind = "EMAIL", from = "Marieke Jansen, ward manager", subject = subject, body = body, tint = Palette.Accent };
+            StoryMessage Email(string subject, string body) => new StoryMessage { kind = "EMAIL", from = L.T("Marieke Jansen, ward manager"), subject = subject, body = body, tint = Palette.Accent };
             StoryMessage Text(string from, string body) => new StoryMessage { kind = "TEXT", from = from, subject = "", body = body, tint = Palette.Good };
-            StoryMessage Handover(string body) => new StoryMessage { kind = "HANDOVER", from = "Priya, day charge nurse", subject = "Notes for tonight", body = body, tint = Palette.Calm };
+            StoryMessage Handover(string body) => new StoryMessage { kind = "HANDOVER", from = L.T("Priya, day charge nurse"), subject = L.T("Notes for tonight"), body = body, tint = Palette.Calm };
 
             switch (n)
             {
                 case 1:
-                    l.Add(Email("Your first week in charge",
-                        "Welcome to the night charge role! I know you have been waiting for this.\n\nSeven nights, Monday to Sunday. I won't be on the ward, but I read every handover. Use your team, escalate early, and be honest when things go wrong - I can fix almost anything except a secret.\n\nCome and see me next Monday at nine."));
-                    l.Add(Text("Lina", "omg you're in charge tonight?? I'm on too. Still a bit scared of the drug round tbh. See you at 11"));
+                    l.Add(Email(L.T("Your first week in charge"),
+                        L.T("Welcome to the night charge role! I know you have been waiting for this.\n\nSeven nights, Monday to Sunday. I won't be on the ward, but I read every handover. Use your team, escalate early, and be honest when things go wrong - I can fix almost anything except a secret.\n\nCome and see me next Monday at nine.")));
+                    l.Add(Text("Lina", L.T("omg you're in charge tonight?? I'm on too. Still a bit scared of the drug round tbh. See you at 11")));
                     break;
                 case 2:
-                    l.Add(Email("Monday night, and tonight",
-                        Pick(prevStars >= 2, "I read Monday's handover. Good work - the day team said the ward was in safe hands.", "I read Monday's handover. A hard first night. We'll talk about it on Monday; for now, rest and go again.") +
-                        Pick(Story("errorReported"), "\n\nThank you for reporting Lina's medication error. That's exactly the culture we want.", "") +
-                        Pick(Story("coverUp") && !Story("cameClean"), "\n\nSomething on the Bakker drug chart doesn't add up. I'm sure there's an explanation.", "") +
-                        "\n\nBad news: Sam has called in sick. The staffing office found an agency nurse, Ruth, but not before 01:00."));
+                    l.Add(Email(L.T("Monday night, and tonight"),
+                        Pick(prevStars >= 2, L.T("I read Monday's handover. Good work - the day team said the ward was in safe hands."), L.T("I read Monday's handover. A hard first night. We'll talk about it on Monday; for now, rest and go again.")) +
+                        Pick(Story("errorReported"), "\n\n" + L.T("Thank you for reporting Lina's medication error. That's exactly the culture we want."), "") +
+                        Pick(Story("coverUp") && !Story("cameClean"), "\n\n" + L.T("Something on the Bakker drug chart doesn't add up. I'm sure there's an explanation."), "") +
+                        "\n\n" + L.T("Bad news: Sam has called in sick. The staffing office found an agency nurse, Ruth, but not before 01:00.")));
                     l.Add(Story("henkAlive")
-                        ? Handover("Henk de Vries is still with us. Anna slept in the chair; please look after her too. Two new admissions in beds 1 and 5. Mr. Bakker had his endoscopy.")
-                        : Handover((Story("henkPeaceful") ? "Anna sent a card for 'the night nurse'. " : "Mr. de Vries died on your shift. ") + "Mr. Bos is new and dying; his wife Els is on her way. Two more new admissions in beds 1 and 5."));
-                    l.Add(Text("Lina", Pick(lina >= 4, "Sam's off?! Ok. I can do this. Can I take more patients tonight? I want to learn", "Sam's off?? I don't know if I can do this without him")));
+                        ? Handover(L.T("Henk de Vries is still with us. Anna slept in the chair; please look after her too. Two new admissions in beds 1 and 5. Mr. Bakker had his endoscopy."))
+                        : Handover((Story("henkPeaceful") ? L.T("Anna sent a card for 'the night nurse'.") : L.T("Mr. de Vries died on your shift.")) + " " + L.T("Mr. Bos is new and dying; his wife Els is on her way. Two more new admissions in beds 1 and 5.")));
+                    l.Add(Text("Lina", Pick(lina >= 4, L.T("Sam's off?! Ok. I can do this. Can I take more patients tonight? I want to learn"), L.T("Sam's off?? I don't know if I can do this without him"))));
                     break;
                 case 3:
-                    l.Add(Handover("Mrs. Vos had an awful day. She pulled out her drip and hit a physio. Her son Ruud saw a bruise on her arm and he is FURIOUS. He says he's coming in tonight to 'see what you lot do at night'.\n\nFour new admissions. Sorry."));
-                    l.Add(Email("Mrs. Vos's family", "Ruud Vos phoned me twice today. Please listen to him - he is frightened, not dangerous. If he wants to make a complaint, he can. " + Pick(trust >= 6, "I trust your judgement.", "Please keep it calm.")));
+                    l.Add(Handover(L.T("Mrs. Vos had an awful day. She pulled out her drip and hit a physio. Her son Ruud saw a bruise on her arm and he is FURIOUS. He says he's coming in tonight to 'see what you lot do at night'.\n\nFour new admissions. Sorry.")));
+                    l.Add(Email(L.T("Mrs. Vos's family"), L.T("Ruud Vos phoned me twice today. Please listen to him - he is frightened, not dangerous. If he wants to make a complaint, he can.") + " " + Pick(trust >= 6, L.T("I trust your judgement."), L.T("Please keep it calm."))));
                     break;
                 case 4:
-                    l.Add(Email("BLACK ALERT - all wards", "The hospital is on black alert: flu, three wards closed, 31 patients waiting in ED.\n\nEvery ward will run hot tonight. ED may ask for staff. Please help where you safely can, and tell me where you can't.\n\n" + Pick(Level("bankHca") > 0, "I saw you booked a bank HCA. Good call.", "No bank staff left anywhere, I'm afraid.")));
-                    l.Add(Text("Joost", "Snow on the bike path. I'll be there. Bringing stroopwafels"));
+                    l.Add(Email(L.T("BLACK ALERT - all wards"), L.T("The hospital is on black alert: flu, three wards closed, 31 patients waiting in ED.\n\nEvery ward will run hot tonight. ED may ask for staff. Please help where you safely can, and tell me where you can't.") + "\n\n" + Pick(Level("bankHca") > 0, L.T("I saw you booked a bank HCA. Good call."), L.T("No bank staff left anywhere, I'm afraid."))));
+                    l.Add(Text("Joost", L.T("Snow on the bike path. I'll be there. Bringing stroopwafels")));
                     break;
                 case 5:
-                    l.Add(Handover("Dr. Kemal is on leave. Tonight's doctor is a locum, Dr. Weiss. Nice man, has never worked here, doesn't know where anything is. Reviews will be slow.\n\nFrank Harris is back! Went home Wednesday, readmitted this afternoon. You know his oxygen rules. The locum doesn't."));
-                    l.Add(Text("Lina", Pick(lina >= 6, "Weiss asked ME where the crash trolley was. I knew!! Ok see you tonight boss", lina <= 2 ? "Not sure I'm coming in tonight. I'll be there. Probably." : "Locum tonight :/ at least we know Frank")));
+                    l.Add(Handover(L.T("Dr. Kemal is on leave. Tonight's doctor is a locum, Dr. Weiss. Nice man, has never worked here, doesn't know where anything is. Reviews will be slow.\n\nFrank Harris is back! Went home Wednesday, readmitted this afternoon. You know his oxygen rules. The locum doesn't.")));
+                    l.Add(Text("Lina", Pick(lina >= 6, L.T("Weiss asked ME where the crash trolley was. I knew!! Ok see you tonight boss"), lina <= 2 ? L.T("Not sure I'm coming in tonight. I'll be there. Probably.") : L.T("Locum tonight :/ at least we know Frank"))));
                     break;
                 case 6:
-                    l.Add(Email("Unannounced inspection", "The inspectors are in the hospital this weekend. One of them, Mr. de Wit, will be on 4B tonight.\n\nDon't put on a show. Show them how you actually work. They are looking for honesty, safe care and a team that can speak up.\n\n" + Pick(trust >= 7, "I'm not worried about you.", trust <= 3 ? "We need this to go well. Please." : "Good luck.")));
-                    l.Add(Text("Joost", "Inspector?? Do I need to iron my scrubs"));
+                    l.Add(Email(L.T("Unannounced inspection"), L.T("The inspectors are in the hospital this weekend. One of them, Mr. de Wit, will be on 4B tonight.\n\nDon't put on a show. Show them how you actually work. They are looking for honesty, safe care and a team that can speak up.") + "\n\n" + Pick(trust >= 7, L.T("I'm not worried about you."), trust <= 3 ? L.T("We need this to go well. Please.") : L.T("Good luck."))));
+                    l.Add(Text("Joost", L.T("Inspector?? Do I need to iron my scrubs")));
                     break;
                 case 7:
-                    l.Add(Text("Lina", Pick(lina >= 6, "Last night of the week! Quiet one tonight, everyone's settled. Proud of us", "Last one. Everyone's settled. Can't wait to sleep")));
-                    l.Add(Email("Monday 09:00", "Last night of your week. The ward is calm - Priya says 'boring'. Enjoy it.\n\nOne new admission: Mrs. Brouwer, a social admission while her husband is in hospital. 'Nothing medical', according to ED.\n\nSee you Monday at nine. Bring your thoughts on the week."));
+                    l.Add(Text("Lina", Pick(lina >= 6, L.T("Last night of the week! Quiet one tonight, everyone's settled. Proud of us"), L.T("Last one. Everyone's settled. Can't wait to sleep"))));
+                    l.Add(Email(L.T("Monday 09:00"), L.T("Last night of your week. The ward is calm - Priya says 'boring'. Enjoy it.\n\nOne new admission: Mrs. Brouwer, a social admission while her husband is in hospital. 'Nothing medical', according to ED.\n\nSee you Monday at nine. Bring your thoughts on the week.")));
                     break;
             }
             return l;
         }
 
-        /// <summary>Ending text for the whole week (stored in the save after night 7).</summary>
+        /// <summary>
+        /// The ending in the current language: each line of the stored English ending is a dictionary key,
+        /// so a save made in English reads in Dutch too.
+        /// </summary>
+        public static string EndingText()
+        {
+            string en = string.IsNullOrEmpty(Save.ending) ? BuildEnding() : Save.ending;
+            if (!L.NL) return en;
+            var lines = en.Split('\n');
+            for (int i = 0; i < lines.Length; i++) if (lines[i].Length > 0) lines[i] = L.T(lines[i]);
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>Ending text for the whole week, in English (stored in the save after night 7). Show it with <see cref="EndingText"/>.</summary>
         public static string BuildEnding()
         {
             int stars = TotalStars, trust = Trust, lina = Lina, ruud = Ruud;
@@ -849,9 +868,9 @@ namespace NurseShift
                     {
                         nextAlarm[p] = sim.minute + 30f;
                         p.fallRisk = Mathf.Max(0f, p.fallRisk - 0.12f);
-                        sim.Say($"Bed-exit alarm: {p.name} is trying to get up", Palette.Accent);
+                        sim.Say(L.F("Bed-exit alarm: {0} is trying to get up", p.name), Palette.Accent);
                         sim.Play("alert");
-                        sim.Log($"{sim.Now}  The bed-exit alarm went off for {p.name}. Someone got there in time.", Palette.Calm);
+                        sim.Log(L.F("{0}  The bed-exit alarm went off for {1}. Someone got there in time.", sim.Now, p.name), Palette.Calm);
                         sim.Changed(p);
                     }
                 }

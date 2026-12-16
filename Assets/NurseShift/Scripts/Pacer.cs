@@ -20,7 +20,7 @@ namespace NurseShift
             set { level = value; loaded = true; PlayerPrefs.SetInt(Key, (int)value); PlayerPrefs.Save(); }
         }
 
-        public static string Label(Difficulty d) => d == Difficulty.Calm ? "Calm night" : d == Difficulty.Winter ? "Winter pressure" : "Normal";
+        public static string Label(Difficulty d) => d == Difficulty.Calm ? L.T("Calm night") : d == Difficulty.Winter ? L.T("Winter pressure") : L.T("Normal");
 
         /// <summary>Scales how fast hidden deterioration runs (1 = normal).</summary>
         public static float Deterioration => Level == Difficulty.Calm ? 0.75f : Level == Difficulty.Winter ? 1.2f : 1f;

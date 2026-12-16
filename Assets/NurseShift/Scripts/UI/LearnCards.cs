@@ -24,8 +24,8 @@ namespace NurseShift
         /// <summary>Title-screen pill "Learning mode: on/off". Suggested pos (1036, -412), right of the difficulty pill.</summary>
         public static GameObject BuildTitleToggle(RectTransform parent, Vector2 pos, Action<bool> changed = null)
         {
-            return TitlePill.Make(parent, "Learning mode", pos, new Vector2(220, 60), "LEARNING MODE  ·  change",
-                () => On ? "On  <size=70%><color=" + UIKit.Hex(Palette.TextDim) + ">teaching notes</color></size>" : "Off",
+            return TitlePill.Make(parent, "Learning mode", pos, new Vector2(220, 60), L.T("LEARNING MODE  ·  change"),
+                () => On ? L.T("On") + "  <size=70%><color=" + UIKit.Hex(Palette.TextDim) + ">" + L.T("teaching notes") + "</color></size>" : L.T("Off"),
                 () => On ? Palette.Cyan : Palette.Stale,
                 () => { On = !On; changed?.Invoke(On); });
         }
@@ -220,24 +220,26 @@ namespace NurseShift
             alpha = 0f;
 
             float inner = Width - 28f - 48f;
-            string body = note.body;
-            string foot = "<color=" + UIKit.Hex(Palette.TextDim) + ">" + note.source + "</color>";
+            // The note table is static (English); translate here, where it is shown.
+            string body = L.T(note.body);
+            string source = L.T(note.source);
+            string foot = "<color=" + UIKit.Hex(Palette.TextDim) + ">" + source + "</color>";
             var bodyT = UIKit.Text(face.transform, body, 17, Palette.A(Palette.Text, 0.92f));
             bodyT.lineSpacing = 4;
             float bodyH = bodyT.GetPreferredValues(body, inner, 0).y + 4f;
             var footT = UIKit.Text(face.transform, foot, 13, Palette.TextDim);
-            float footH = footT.GetPreferredValues(note.source, inner, 0).y + 2f;
+            float footH = footT.GetPreferredValues(source, inner, 0).y + 2f;
             float H = 28f + 22f + 34f + bodyH + 10f + footH + 24f + 28f;
 
             outer.At(new Vector2(1, 0), new Vector2(1, 0), new Vector2(-18, 18), new Vector2(Width, H));
             var t = face.transform;
 
-            var kick = UIKit.Text(t, "WHY IT MATTERS", 13, Palette.Cyan, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var kick = UIKit.Text(t, L.T("WHY IT MATTERS"), 13, Palette.Cyan, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             kick.characterSpacing = 6;
             kick.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(24, -36), new Vector2(-24, -14));
-            var close = UIKit.Text(t, "Enter / click  close", 12, Palette.TextDim, TextAlignmentOptions.TopRight);
+            var close = UIKit.Text(t, L.T("Enter / click  close"), 12, Palette.TextDim, TextAlignmentOptions.TopRight);
             close.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(24, -36), new Vector2(-24, -15));
-            var title = UIKit.Text(t, note.title, 22, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var title = UIKit.Text(t, L.T(note.title), 22, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             title.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(24, -72), new Vector2(-24, -40));
             bodyT.transform.SetAsLastSibling();
             bodyT.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(24, -76 - bodyH), new Vector2(-24, -76));

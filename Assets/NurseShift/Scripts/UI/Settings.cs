@@ -58,15 +58,15 @@ namespace NurseShift
             var outer = (RectTransform)card.transform.parent.parent;
             outer.At(anchor, pivot, pos, new Vector2(420, 330));
 
-            var head = UIKit.Text(card.transform, "SOUND", 15, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var head = UIKit.Text(card.transform, L.T("SOUND"), 15, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             head.characterSpacing = 6;
             head.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(26, -44), new Vector2(-26, -18));
-            var keyHint = UIKit.Text(card.transform, "M  mutes everything, anytime", 13, Palette.TextDim, TextAlignmentOptions.TopRight);
+            var keyHint = UIKit.Text(card.transform, L.T("M  mutes everything, anytime"), 13, Palette.TextDim, TextAlignmentOptions.TopRight);
             keyHint.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(26, -44), new Vector2(-26, -20));
 
-            Row(card.transform, 0, "Music", () => GameSettings.Music, v => GameSettings.Music = v, sfx);
-            Row(card.transform, 1, "Ward ambience", () => GameSettings.Ambience, v => GameSettings.Ambience = v, sfx);
-            Row(card.transform, 2, "Sounds and alarms", () => GameSettings.Sounds, v => GameSettings.Sounds = v, sfx);
+            Row(card.transform, 0, L.T("Music"), () => GameSettings.Music, v => GameSettings.Music = v, sfx);
+            Row(card.transform, 1, L.T("Ward ambience"), () => GameSettings.Ambience, v => GameSettings.Ambience = v, sfx);
+            Row(card.transform, 2, L.T("Sounds and alarms"), () => GameSettings.Sounds, v => GameSettings.Sounds = v, sfx);
 
             TextMeshProUGUI muteLabel = null;
             var mute = UIKit.Btn(card.transform, "", Palette.PanelRaised, Palette.Text, 19, null, out muteLabel);
@@ -74,7 +74,7 @@ namespace NurseShift
             void RefreshMute()
             {
                 if (!muteLabel) return;
-                muteLabel.text = GameSettings.Muted ? "<color=" + UIKit.Hex(Palette.High) + ">Muted</color>  ·  click to unmute" : "Sound on  ·  click to mute";
+                muteLabel.text = GameSettings.Muted ? "<color=" + UIKit.Hex(Palette.High) + ">" + L.T("Muted") + "</color>  " + L.T("·  click to unmute") : L.T("Sound on  ·  click to mute");
             }
             mute.onClick.AddListener(() => { GameSettings.Muted = !GameSettings.Muted; RefreshMute(); });
             RefreshMute();

@@ -10,7 +10,7 @@ namespace NurseShift
     {
         public const float ShiftLength = 480f; // 23:00 -> 07:00
         public static int StartHour = 23;
-        public static string NextTeam => StartHour == 7 ? "the late shift" : "the day team";   // 7 for the day shift (set by GameBootstrap)
+        public static string NextTeam => StartHour == 7 ? L.T("the late shift") : L.T("the day team");   // 7 for the day shift (set by GameBootstrap)
 
         public float minute;
         public float speed = 1f / 3f;     // game minutes per real second (1 minute every 3 seconds)
@@ -63,19 +63,19 @@ namespace NurseShift
 
         public void Setup()
         {
-            AddStaff(new Staff { name = "You", roleLabel = "Charge nurse", role = Role.Charge, scrub = Palette.ScrubCharge, skin = Palette.Skin[0], fatigue = 0.15f, morale = 0.75f, skill = 1.15f, stationSlot = 0 });
-            AddStaff(new Staff { name = "Sam", roleLabel = "Senior nurse", role = Role.Nurse, scrub = Palette.ScrubNurse, skin = Palette.Skin[2], fatigue = 0.42f, morale = 0.65f, skill = 1.1f, stationSlot = 1 });
-            AddStaff(new Staff { name = "Lina", roleLabel = "Nurse, 4 months qualified", role = Role.Nurse, scrub = Palette.ScrubNurse, skin = Palette.Skin[3], femaleHair = true, fatigue = 0.12f, morale = 0.6f, skill = 0.85f, stationSlot = 2 });
-            AddStaff(new Staff { name = "Joost", roleLabel = "Healthcare assistant", role = Role.HCA, scrub = Palette.ScrubHca, skin = Palette.Skin[4], fatigue = 0.25f, morale = 0.7f, skill = 1f, stationSlot = 3 });
+            AddStaff(new Staff { name = L.T("You"), roleLabel = L.T("Charge nurse"), role = Role.Charge, scrub = Palette.ScrubCharge, skin = Palette.Skin[0], fatigue = 0.15f, morale = 0.75f, skill = 1.15f, stationSlot = 0 });
+            AddStaff(new Staff { name = "Sam", roleLabel = L.T("Senior nurse"), role = Role.Nurse, scrub = Palette.ScrubNurse, skin = Palette.Skin[2], fatigue = 0.42f, morale = 0.65f, skill = 1.1f, stationSlot = 1 });
+            AddStaff(new Staff { name = "Lina", roleLabel = L.T("Nurse, 4 months qualified"), role = Role.Nurse, scrub = Palette.ScrubNurse, skin = Palette.Skin[3], femaleHair = true, fatigue = 0.12f, morale = 0.6f, skill = 0.85f, stationSlot = 2 });
+            AddStaff(new Staff { name = "Joost", roleLabel = L.T("Healthcare assistant"), role = Role.HCA, scrub = Palette.ScrubHca, skin = Palette.Skin[4], fatigue = 0.25f, morale = 0.7f, skill = 1f, stationSlot = 3 });
 
             AddPatient(new Patient
             {
                 shortName = "Okafor", name = "Grace Okafor", age = 67, female = true, condition = Condition.Sepsis,
-                diagnosis = "Urinary tract infection",
-                summary = "Admitted this afternoon with a UTI. Oral antibiotics started.",
-                handoverNote = "Daughter phoned: 'Mum is not herself tonight.' Last obs 19:00 were borderline.",
-                planText = "IV antibiotics and fluid bolus (sepsis six)",
-                treatText = "Sepsis bundle given: IV antibiotics, fluids, lactate",
+                diagnosis = L.T("Urinary tract infection"),
+                summary = L.T("Admitted this afternoon with a UTI. Oral antibiotics started."),
+                handoverNote = L.F("Daughter phoned: 'Mum is not herself tonight.' Last obs {0} were borderline.", Clock(-240f)),
+                planText = L.T("IV antibiotics and fluid bolus (sepsis six)"),
+                treatText = L.T("Sepsis bundle given: IV antibiotics, fluids, lactate"),
                 severity = 0.30f, trend = 0.11f,
                 best = new Vitals { rr = 17, spo2 = 97, sbp = 128, hr = 86, temp = 37.9f },
                 worst = new Vitals { rr = 33, spo2 = 89, sbp = 74, hr = 140, temp = 39.7f },
@@ -83,11 +83,11 @@ namespace NurseShift
             AddPatient(new Patient
             {
                 shortName = "Bakker", name = "Pieter Bakker", age = 74, condition = Condition.GIBleed,
-                diagnosis = "Upper GI bleed, on anticoagulants",
-                summary = "Came in with black stools. Endoscopy planned tomorrow.",
-                handoverNote = "Enoxaparin is ON HOLD because of the bleed. The chart still shows the 22:00 dose.",
-                planText = "Blood transfusion and urgent endoscopy referral",
-                treatText = "Two units of blood running, gastro team informed",
+                diagnosis = L.T("Upper GI bleed, on anticoagulants"),
+                summary = L.T("Came in with black stools. Endoscopy planned tomorrow."),
+                handoverNote = L.T("Enoxaparin is ON HOLD because of the bleed. The chart still shows the 22:00 dose."),
+                planText = L.T("Blood transfusion and urgent endoscopy referral"),
+                treatText = L.T("Two units of blood running, gastro team informed"),
                 severity = 0.15f, trend = 0.03f,
                 best = new Vitals { rr = 16, spo2 = 97, sbp = 132, hr = 78, temp = 36.6f },
                 worst = new Vitals { rr = 29, spo2 = 92, sbp = 70, hr = 142, temp = 35.9f },
@@ -95,11 +95,11 @@ namespace NurseShift
             AddPatient(new Patient
             {
                 shortName = "Vos", name = "Mina Vos", age = 86, female = true, condition = Condition.HipDelirium,
-                diagnosis = "Hip fracture, day 2 after surgery",
-                summary = "New hip after a fall at home. Lives alone, very independent.",
-                handoverNote = "Gets confused after dark (delirium). High falls risk. Pain makes it worse.",
-                planText = "Regular pain relief and delirium care plan",
-                treatText = "Pain relief given, glasses and hearing aid in, lights low",
+                diagnosis = L.T("Hip fracture, day 2 after surgery"),
+                summary = L.T("New hip after a fall at home. Lives alone, very independent."),
+                handoverNote = L.T("Gets confused after dark (delirium). High falls risk. Pain makes it worse."),
+                planText = L.T("Regular pain relief and delirium care plan"),
+                treatText = L.T("Pain relief given, glasses and hearing aid in, lights low"),
                 severity = 0.15f, trend = 0.02f, comfort = 55f,
                 best = new Vitals { rr = 16, spo2 = 96, sbp = 142, hr = 84, temp = 37.1f },
                 worst = new Vitals { rr = 26, spo2 = 91, sbp = 98, hr = 124, temp = 38.4f },
@@ -107,11 +107,11 @@ namespace NurseShift
             AddPatient(new Patient
             {
                 shortName = "Harris", name = "Frank Harris", age = 71, condition = Condition.COPD, scale2 = true,
-                diagnosis = "COPD flare-up",
-                summary = "Long-term lung disease, chest infection. Nebulisers 4-hourly.",
-                handoverNote = "CO2 retainer! Target saturation 88-92%. Too much oxygen will make him drowsy.",
-                planText = "Controlled oxygen (venturi 28%), nebulisers, steroids",
-                treatText = "Venturi oxygen at 28%, nebuliser given, sitting upright",
+                diagnosis = L.T("COPD flare-up"),
+                summary = L.T("Long-term lung disease, chest infection. Nebulisers 4-hourly."),
+                handoverNote = L.T("CO2 retainer! Target saturation 88-92%. Too much oxygen will make him drowsy."),
+                planText = L.T("Controlled oxygen (venturi 28%), nebulisers, steroids"),
+                treatText = L.T("Venturi oxygen at 28%, nebuliser given, sitting upright"),
                 severity = 0.35f, trend = 0.04f,
                 best = new Vitals { rr = 21, spo2 = 90, sbp = 138, hr = 96, temp = 37.3f },
                 worst = new Vitals { rr = 35, spo2 = 81, sbp = 104, hr = 130, temp = 37.9f },
@@ -119,11 +119,11 @@ namespace NurseShift
             AddPatient(new Patient
             {
                 shortName = "El Amrani", name = "Fatima El Amrani", age = 79, female = true, condition = Condition.HeartFailure,
-                diagnosis = "Heart failure, fluid on the lungs",
-                summary = "Swollen legs, short of breath when lying flat.",
-                handoverNote = "Missed her evening water tablet (furosemide) - was off the ward for a scan.",
-                planText = "IV furosemide, sit upright, fluid balance",
-                treatText = "IV furosemide given, propped upright, catheter for fluid balance",
+                diagnosis = L.T("Heart failure, fluid on the lungs"),
+                summary = L.T("Swollen legs, short of breath when lying flat."),
+                handoverNote = L.T("Missed her evening water tablet (furosemide) - was off the ward for a scan."),
+                planText = L.T("IV furosemide, sit upright, fluid balance"),
+                treatText = L.T("IV furosemide given, propped upright, catheter for fluid balance"),
                 severity = 0.25f, trend = 0.065f,
                 best = new Vitals { rr = 18, spo2 = 95, sbp = 146, hr = 88, temp = 36.8f },
                 worst = new Vitals { rr = 32, spo2 = 86, sbp = 96, hr = 132, temp = 37.0f },
@@ -131,11 +131,11 @@ namespace NurseShift
             AddPatient(new Patient
             {
                 shortName = "de Vries", name = "Henk de Vries", age = 82, condition = Condition.Palliative, dnacpr = true,
-                diagnosis = "Lung cancer, end of life care",
-                summary = "Comfort care only. DNACPR in place.",
-                handoverNote = "Likely to die tonight or tomorrow. Daughter Anna is driving from Groningen.",
-                planText = "Anticipatory medicines for pain, breathlessness and agitation",
-                treatText = "Syringe driver started, mouth care, repositioned",
+                diagnosis = L.T("Lung cancer, end of life care"),
+                summary = L.T("Comfort care only. DNACPR in place."),
+                handoverNote = L.T("Likely to die tonight or tomorrow. Daughter Anna is driving from Groningen."),
+                planText = L.T("Anticipatory medicines for pain, breathlessness and agitation"),
+                treatText = L.T("Syringe driver started, mouth care, repositioned"),
                 severity = 0.60f, trend = 0.055f, comfort = 50f,
                 best = new Vitals { rr = 20, spo2 = 92, sbp = 108, hr = 96, temp = 37.2f },
                 worst = new Vitals { rr = 8, spo2 = 78, sbp = 70, hr = 44, temp = 36.0f },
@@ -149,7 +149,7 @@ namespace NurseShift
                 p.severity += p.trend * 3.5f;
                 p.nextBellAt = (20f + Rand() * 70f) / GameDifficulty.BellRate;
             }
-            Log(Now + "  You take charge of Ward 4B: 6 patients, 3 colleagues, 1 doctor for the whole hospital.", Palette.Calm);
+            Log(L.F("{0}  You take charge of Ward 4B: 6 patients, 3 colleagues, 1 doctor for the whole hospital.", Now), Palette.Calm);
         }
 
         public void AddStaff(Staff s)
@@ -166,7 +166,7 @@ namespace NurseShift
             p.skin = Palette.Skin[(p.id * 3 + 1) % Palette.Skin.Length];
             if (p.shortName == "Okafor") p.skin = Palette.Skin[2];
             if (p.shortName == "El Amrani") p.skin = Palette.Skin[1];
-            p.comfortText = p.condition == Condition.Palliative ? "Mouth care, repositioning, hand holding" : "Answer call bell, reposition, reassure";
+            p.comfortText = p.condition == Condition.Palliative ? L.T("Mouth care, repositioning, hand holding") : L.T("Answer call bell, reposition, reassure");
             patients.Add(p);
             PatientAdded?.Invoke(p);
         }
@@ -232,27 +232,27 @@ namespace NurseShift
         {
             switch (k)
             {
-                case TaskKind.Observe: return "Taking obs";
-                case TaskKind.Comfort: return "Comfort care";
-                case TaskKind.Escalate: return "Calling doctor";
-                case TaskKind.Treat: return "Giving treatment";
-                case TaskKind.Sitter: return "Sitting with";
-                default: return "Busy";
+                case TaskKind.Observe: return L.T("Taking obs");
+                case TaskKind.Comfort: return L.T("Comfort care");
+                case TaskKind.Escalate: return L.T("Calling doctor");
+                case TaskKind.Treat: return L.T("Giving treatment");
+                case TaskKind.Sitter: return L.T("Sitting with");
+                default: return L.T("Busy");
             }
         }
 
         public string CanAssign(Staff s, Patient p, TaskKind k)
         {
-            if (s == null) return "Pick a team member first";
-            if (!s.present) return $"{s.name} is not on the ward";
-            if (s.Busy) return $"{s.name} is busy ({s.task.label})";
-            if (!s.CanDo(k)) return $"{s.name} is a {s.roleLabel.ToLower()} and can't do that";
-            if (!p.Active) return "This patient is no longer on the ward";
-            if (k == TaskKind.Treat && !p.planPrescribed) return "No treatment prescribed yet - escalate to the doctor first";
-            if (k == TaskKind.Treat && p.treated) return "Treatment already given";
-            if (k == TaskKind.Escalate && p.doctorRequested && !p.planPrescribed) return "The doctor is already on the way";
-            if (k == TaskKind.Escalate && p.planPrescribed) return "The doctor has already reviewed this patient";
-            if (staff.Any(o => o.task != null && o.task.patient == p && o.task.kind == k)) return "Someone is already doing that";
+            if (s == null) return L.T("Pick a team member first");
+            if (!s.present) return L.F("{0} is not on the ward", s.name);
+            if (s.Busy) return L.F("{0} is busy ({1})", s.name, s.task.label);
+            if (!s.CanDo(k)) return L.F("{0} is a {1} and can't do that", s.name, s.roleLabel.ToLower());
+            if (!p.Active) return L.T("This patient is no longer on the ward");
+            if (k == TaskKind.Treat && !p.planPrescribed) return L.T("No treatment prescribed yet - escalate to the doctor first");
+            if (k == TaskKind.Treat && p.treated) return L.T("Treatment already given");
+            if (k == TaskKind.Escalate && p.doctorRequested && !p.planPrescribed) return L.T("The doctor is already on the way");
+            if (k == TaskKind.Escalate && p.planPrescribed) return L.T("The doctor has already reviewed this patient");
+            if (staff.Any(o => o.task != null && o.task.patient == p && o.task.kind == k)) return L.T("Someone is already doing that");
             return null;
         }
 
@@ -285,7 +285,7 @@ namespace NurseShift
             p.callBell = false;
             p.nextBellAt = Mathf.Max(p.nextBellAt, minute + 40f);
             p.comfort = Mathf.Min(100f, p.comfort + 4f);
-            Say(s == Charge ? $"You answer {p.name}'s bell" : $"{s.name} answers {p.name}'s bell", Palette.Good);
+            Say(s == Charge ? L.F("You answer {0}'s bell", p.name) : L.F("{0} answers {1}'s bell", s.name, p.name), Palette.Good);
             Changed(p);
         }
 
@@ -314,7 +314,7 @@ namespace NurseShift
                 {
                     case TaskKind.Observe:
                         RecordObs(p, minute);
-                        Say($"{s.name}: obs for {p.name} - NEWS {p.observedNews}", Palette.ForNews(p.observedNews));
+                        Say(L.F("{0}: obs for {1} - NEWS {2}", s.name, p.name, p.observedNews), Palette.ForNews(p.observedNews));
                         Play(p.observedNews >= 5 ? "alert" : "ping");
                         if (p.callBell) { p.callBell = false; p.comfort = Mathf.Min(100, p.comfort + 10); }
                         break;
@@ -322,7 +322,7 @@ namespace NurseShift
                         p.comfort = Mathf.Min(100f, p.comfort + 35f);
                         p.callBell = false;
                         p.fallRisk = Mathf.Max(0f, p.fallRisk - 0.3f);
-                        Say($"{s.name} settled {p.name}", Palette.Good);
+                        Say(L.F("{0} settled {1}", s.name, p.name), Palette.Good);
                         Play("ping");
                         break;
                     case TaskKind.Escalate:
@@ -334,7 +334,7 @@ namespace NurseShift
                     case TaskKind.Sitter:
                         p.sitter = false;
                         p.comfort = Mathf.Min(100f, p.comfort + 25f);
-                        Say($"{s.name} finished sitting with {p.name}", Palette.Good);
+                        Say(L.F("{0} finished sitting with {1}", s.name, p.name), Palette.Good);
                         break;
                 }
                 Changed(p);
@@ -352,15 +352,15 @@ namespace NurseShift
             {
                 p.rapidResponse = true;
                 p.doctorArrivesAt = minute + 6f;
-                Say($"Rapid response team is running to {p.name}", Palette.Critical);
-                Log($"{Now}  Rapid response team called for {p.name} (NEWS {p.observedNews}).", Palette.High);
+                Say(L.F("Rapid response team is running to {0}", p.name), Palette.Critical);
+                Log(L.F("{0}  Rapid response team called for {1} (NEWS {2}).", Now, p.name, p.observedNews), Palette.High);
             }
             else
             {
                 p.doctorArrivesAt = minute + 25f + doctorQueue * 18f;
                 doctorQueue++;
-                Say($"Dr. Kemal will review {p.name} around {Clock(p.doctorArrivesAt)}", Palette.Cyan);
-                Log($"{Now}  Escalated {p.name} to Dr. Kemal{(p.hasObs ? $" (NEWS {p.observedNews})" : "")}.", Palette.Cyan);
+                Say(L.F("Dr. Kemal will review {0} around {1}", p.name, Clock(p.doctorArrivesAt)), Palette.Cyan);
+                Log(L.F("{0}  Escalated {1} to Dr. Kemal{2}.", Now, p.name, p.hasObs ? $" (NEWS {p.observedNews})" : ""), Palette.Cyan);
             }
             Changed(p);
         }
@@ -375,11 +375,11 @@ namespace NurseShift
                 // The rapid response team starts treatment on the spot
                 GiveTreatment(p, null);
                 RecordObs(p, minute);
-                Say($"Rapid response team stabilised {p.name}", Palette.Good);
+                Say(L.F("Rapid response team stabilised {0}", p.name), Palette.Good);
             }
             else
             {
-                Say($"Dr. Kemal reviewed {p.name}: {p.planText}", Palette.Cyan);
+                Say(L.F("Dr. Kemal reviewed {0}: {1}", p.name, p.planText), Palette.Cyan);
                 Play("ping");
             }
             Changed(p);
@@ -392,8 +392,8 @@ namespace NurseShift
             if (s != null && s.fatigue > 0.72f && Rand() < 0.3f)
             {
                 nearMisses++;
-                Log($"{Now}  {s.name} nearly gave {p.name} the wrong dose. Exhaustion. Caught at the bedside.", Palette.Warn);
-                Say($"Near miss: {s.name} is exhausted and nearly gave the wrong dose", Palette.Warn);
+                Log(L.F("{0}  {1} nearly gave {2} the wrong dose. Exhaustion. Caught at the bedside.", Now, s.name, p.name), Palette.Warn);
+                Say(L.F("Near miss: {0} is exhausted and nearly gave the wrong dose", s.name), Palette.Warn);
                 Play("alert");
             }
             switch (p.condition)
@@ -419,8 +419,8 @@ namespace NurseShift
                     break;
             }
             if (p.condition != Condition.Palliative) p.severity = Mathf.Max(0f, p.severity - 0.06f);
-            Log($"{Now}  {p.name}: {p.treatText}.", Palette.Good);
-            if (s != null) Say($"{s.name}: {p.treatText}", Palette.Good);
+            Log(L.F("{0}  {1}: {2}.", Now, p.name, p.treatText), Palette.Good);
+            if (s != null) Say(L.F("{0}: {1}", s.name, p.treatText), Palette.Good);
         }
 
         // ------------------------------------------------------------------ tick
@@ -453,14 +453,14 @@ namespace NurseShift
                     p.callBell = true;
                     p.callBellSince = minute;
                     p.nextBellAt = minute + (50f + Rand() * 80f) / GameDifficulty.BellRate;
-                    Say($"Call bell - {p.name}", Palette.Accent);
+                    Say(L.F("Call bell - {0}", p.name), Palette.Accent);
                     Play("bell");
                     Changed(p);
                 }
                 if (p.callBell && minute - p.callBellSince > 45f && !flags.Contains("bellIgnored" + p.id))
                 {
                     flags.Add("bellIgnored" + p.id);
-                    Log($"{Now}  {p.name}'s call bell rang for 45 minutes before anyone came.", Palette.Warn);
+                    Log(L.F("{0}  {1}'s call bell rang for 45 minutes before anyone came.", Now, p.name), Palette.Warn);
                 }
 
                 // Falls: confused, uncomfortable, unsupervised
@@ -473,8 +473,8 @@ namespace NurseShift
                         p.fell = true;
                         p.severity = Mathf.Min(0.9f, p.severity + 0.25f);
                         p.comfort = 10f;
-                        Log($"{Now}  {p.name} climbed out of bed and fell. Her new hip dislocated.", Palette.Critical);
-                        Say($"{p.name} has fallen!", Palette.Critical);
+                        Log(L.F("{0}  {1} climbed out of bed and fell. Her new hip dislocated.", Now, p.name), Palette.Critical);
+                        Say(L.F("{0} has fallen!", p.name), Palette.Critical);
                         Play("alarm");
                         Changed(p);
                     }
@@ -492,8 +492,8 @@ namespace NurseShift
                     {
                         telemetry.arrestsSeen++;
                         p.teleLevel = 2; p.teleAcked = false; p.teleFalse = false; p.teleAlarmSince = minute; p.teleLastAlarm = minute;
-                        Say($"Central monitor  ·  Bed {p.bedIndex + 1} {p.name}: VF - CARDIAC ARREST", Palette.Critical);
-                        Log($"{Now}  The central monitor showed {p.name}'s arrest the moment it happened.", Palette.Critical);
+                        Say(L.F("Central monitor  ·  Bed {0} {1}: VF - CARDIAC ARREST", p.bedIndex + 1, p.name), Palette.Critical);
+                        Log(L.F("{0}  The central monitor showed {1}'s arrest the moment it happened.", Now, p.name), Palette.Critical);
                     }
                     Changed(p);
                 }
@@ -506,7 +506,7 @@ namespace NurseShift
                 {
                     s.present = true;
                     s.arriveAt = -1f;
-                    Say($"{s.name} ({s.roleLabel}) has arrived on the ward", Palette.Cyan);
+                    Say(L.F("{0} ({1}) has arrived on the ward", s.name, s.roleLabel), Palette.Cyan);
                     Changed(s);
                 }
                 if (!s.present) continue;
@@ -516,7 +516,7 @@ namespace NurseShift
                 {
                     s.present = false;
                     s.leaveAt = -2f;
-                    Say($"{s.name} has left the ward", Palette.TextDim);
+                    Say(L.F("{0} has left the ward", s.name), Palette.TextDim);
                     Changed(s);
                 }
             }
@@ -537,11 +537,11 @@ namespace NurseShift
 
         public string CanAttachTelemetry(Patient p)
         {
-            if (!p.Active) return "This patient is no longer on the ward";
-            if (p.onTelemetry) return "Already on telemetry";
-            if (p.inArrest) return "Not now - this is an arrest";
-            if (TelemetryFree <= 0) return $"All {telemetrySlots} telemetry boxes are in use - take one off another patient first";
-            if (Charge.Busy) return $"You are busy ({Charge.task.label})";
+            if (!p.Active) return L.T("This patient is no longer on the ward");
+            if (p.onTelemetry) return L.T("Already on telemetry");
+            if (p.inArrest) return L.T("Not now - this is an arrest");
+            if (TelemetryFree <= 0) return L.F("All {0} telemetry boxes are in use - take one off another patient first", telemetrySlots);
+            if (Charge.Busy) return L.F("You are busy ({0})", Charge.task.label);
             return null;
         }
 
@@ -550,14 +550,14 @@ namespace NurseShift
         {
             switch (p.condition)
             {
-                case Condition.ChestPain: return "Good fit: chest pain needs a continuous ECG";
-                case Condition.HeartFailure: return "Good fit: heart rate and saturation drift as fluid builds up";
-                case Condition.Sepsis: return "Good fit: a rising pulse and breathing rate come first";
-                case Condition.GIBleed: return "Good fit: a climbing heart rate is the first sign of a re-bleed";
-                case Condition.COPD: return "Limited use: abnormal numbers at baseline mean nuisance alarms";
-                case Condition.HipDelirium: return "Risky: a confused patient may pull the wires off";
-                case Condition.Palliative: return "Not appropriate: comfort care only, alarms add nothing";
-                default: return "Continuous heart rate, saturation and breathing rate";
+                case Condition.ChestPain: return L.T("Good fit: chest pain needs a continuous ECG");
+                case Condition.HeartFailure: return L.T("Good fit: heart rate and saturation drift as fluid builds up");
+                case Condition.Sepsis: return L.T("Good fit: a rising pulse and breathing rate come first");
+                case Condition.GIBleed: return L.T("Good fit: a climbing heart rate is the first sign of a re-bleed");
+                case Condition.COPD: return L.T("Limited use: abnormal numbers at baseline mean nuisance alarms");
+                case Condition.HipDelirium: return L.T("Risky: a confused patient may pull the wires off");
+                case Condition.Palliative: return L.T("Not appropriate: comfort care only, alarms add nothing");
+                default: return L.T("Continuous heart rate, saturation and breathing rate");
             }
         }
 
@@ -575,9 +575,9 @@ namespace NurseShift
             p.teleCalmSince = minute;
             telemetry.attached++;
             flags.Add("teleUsed");
-            Occupy(Charge, TeleAttachMinutes, $"Attaching telemetry - {p.shortName}", p);
+            Occupy(Charge, TeleAttachMinutes, L.F("Attaching telemetry - {0}", p.shortName), p);
             Play("click");
-            Log($"{Now}  {p.name} put on cardiac telemetry.", Palette.Cyan);
+            Log(L.F("{0}  {1} put on cardiac telemetry.", Now, p.name), Palette.Cyan);
 
             if (!p.teleJudged)
             {
@@ -586,7 +586,7 @@ namespace NurseShift
                 {
                     telemetry.goodChoices++;
                     Integrity(1f);
-                    Say($"Good call: {p.name} is exactly who telemetry is for.", Palette.Good);
+                    Say(L.F("Good call: {0} is exactly who telemetry is for.", p.name), Palette.Good);
                 }
                 else if (p.condition == Condition.Palliative)
                 {
@@ -594,13 +594,13 @@ namespace NurseShift
                     flags.Add("telePalliative");
                     Integrity(-2f);
                     p.comfort = Mathf.Max(0f, p.comfort - 10f);
-                    Say($"{p.name} is dying. Stickers, wires and alarms will not change that - comfort and company are {(p.female ? "her" : "his")} monitoring now.", Palette.Calm);
-                    Log($"{Now}  {p.name}, on end of life care, was put on a heart monitor.", Palette.TextDim);
+                    Say(L.F("{0} is dying. Stickers, wires and alarms will not change that - comfort and company are {1} monitoring now.", p.name, p.female ? L.T("her") : L.T("his")), Palette.Calm);
+                    Log(L.F("{0}  {1}, on end of life care, was put on a heart monitor.", Now, p.name), Palette.TextDim);
                 }
                 else if (p.condition == Condition.HipDelirium)
-                    Say($"Careful: {p.name} is confused at night and may pull the leads off.", Palette.TextDim);
+                    Say(L.F("Careful: {0} is confused at night and may pull the leads off.", p.name), Palette.TextDim);
                 else if (p.condition == Condition.COPD)
-                    Say($"{p.name} breathes fast and saturates low at baseline. Expect the monitor to complain.", Palette.TextDim);
+                    Say(L.F("{0} breathes fast and saturates low at baseline. Expect the monitor to complain.", p.name), Palette.TextDim);
             }
             Changed(p);
             return true;
@@ -612,14 +612,14 @@ namespace NurseShift
             ReleaseTelemetry(p);
             if (p.Active)
             {
-                Occupy(Charge, TeleRemoveMinutes, $"Removing telemetry - {p.shortName}", p);
+                Occupy(Charge, TeleRemoveMinutes, L.F("Removing telemetry - {0}", p.shortName), p);
                 if (p.condition == Condition.Palliative)
                 {
                     p.comfort = Mathf.Min(100f, p.comfort + 6f);
-                    Say($"Wires off. {p.name} rests a little easier.", Palette.Good);
+                    Say(L.F("Wires off. {0} rests a little easier.", p.name), Palette.Good);
                 }
-                else Say($"Telemetry box back in the dock ({TelemetryFree} of {telemetrySlots} free).", Palette.TextDim);
-                Log($"{Now}  Telemetry removed from {p.name}.", Palette.TextDim);
+                else Say(L.F("Telemetry box back in the dock ({0} of {1} free).", TelemetryFree, telemetrySlots), Palette.TextDim);
+                Log(L.F("{0}  Telemetry removed from {1}.", Now, p.name), Palette.TextDim);
             }
             Play("click");
             Changed(p);
@@ -643,10 +643,10 @@ namespace NurseShift
             p.teleStart = minute + TeleLeadsMinutes;
             p.teleLevel = 0; p.teleAcked = false;
             p.teleCalmSince = minute;
-            Occupy(Charge, TeleLeadsMinutes, $"Reattaching leads - {p.shortName}", p);
+            Occupy(Charge, TeleLeadsMinutes, L.F("Reattaching leads - {0}", p.shortName), p);
             Play("click");
             if (p.condition == Condition.HipDelirium && !p.sitter)
-                Say($"New stickers on. Without someone with her, {p.name} may pull them off again.", Palette.TextDim);
+                Say(L.F("New stickers on. Without someone with her, {0} may pull them off again.", p.name), Palette.TextDim);
             Changed(p);
         }
 
@@ -679,10 +679,10 @@ namespace NurseShift
         {
             if (p.inArrest) return "VF";
             bool s2 = p.scale2;
-            if (hr >= 108f || hr <= 50f) return $"HR {Mathf.RoundToInt(hr)}";
+            if (hr >= 108f || hr <= 50f) return L.F("HR {0}", Mathf.RoundToInt(hr));
             if (spo2 <= (s2 ? 86f : 93f)) return $"SpO2 {Mathf.RoundToInt(spo2)}%";
-            if (rr >= (s2 ? 25f : 22f) || rr <= 8f) return $"RR {Mathf.RoundToInt(rr)}";
-            return $"HR {Mathf.RoundToInt(hr)}";
+            if (rr >= (s2 ? 25f : 22f) || rr <= 8f) return L.F("RR {0}", Mathf.RoundToInt(rr));
+            return L.F("HR {0}", Mathf.RoundToInt(hr));
         }
 
         void TickTelemetry(Patient p, float dm)
@@ -701,9 +701,9 @@ namespace NurseShift
                     p.teleArtefact = TeleArtefact.None;
                     p.comfort = Mathf.Max(0f, p.comfort - 4f);
                     telemetry.leadsPulled++;
-                    Say($"Central monitor  ·  Bed {p.bedIndex + 1}: LEADS OFF - {p.name} has pulled the wires off", Palette.Warn);
+                    Say(L.F("Central monitor  ·  Bed {0}: LEADS OFF - {1} has pulled the wires off", p.bedIndex + 1, p.name), Palette.Warn);
                     Play("alert");
-                    Log($"{Now}  {p.name} pulled the telemetry leads off.", Palette.Warn);
+                    Log(L.F("{0}  {1} pulled the telemetry leads off.", Now, p.name), Palette.Warn);
                     Changed(p);
                     return;
                 }
@@ -745,22 +745,22 @@ namespace NurseShift
                             if (telemetry.falseAlarms >= 4 && !flags.Contains("alarmFatigue"))
                             {
                                 flags.Add("alarmFatigue");
-                                Log($"{Now}  The monitor keeps crying wolf. The team starts to tune it out.", Palette.TextDim);
+                                Log(L.F("{0}  The monitor keeps crying wolf. The team starts to tune it out.", Now), Palette.TextDim);
                             }
                         }
                         else
                         {
                             telemetry.alarms++;
-                            Log($"{Now}  Telemetry alarm: {p.name}, {what}.", Palette.High);
+                            Log(L.F("{0}  Telemetry alarm: {1}, {2}.", Now, p.name, what), Palette.High);
                         }
-                        Say($"Central monitor  ·  Bed {p.bedIndex + 1} {p.name}: {what}", Palette.Critical);
+                        Say(L.F("Central monitor  ·  Bed {0} {1}: {2}", p.bedIndex + 1, p.name, what), Palette.Critical);
                         Play("alarm");
                     }
                 }
                 else if (minute - p.teleLastAdvisory > 20f)
                 {
                     p.teleLastAdvisory = minute;
-                    Say($"Monitor advisory  ·  Bed {p.bedIndex + 1} {p.name}: {what}", Palette.Warn);
+                    Say(L.F("Monitor advisory  ·  Bed {0} {1}: {2}", p.bedIndex + 1, p.name, what), Palette.Warn);
                     Play("alert");
                 }
                 Changed(p);
@@ -776,14 +776,14 @@ namespace NurseShift
             if (p.teleLevel == 2 && !p.teleAcked && minute - p.teleLastAlarm >= 12f)
             {
                 p.teleLastAlarm = minute;
-                Say($"Central monitor  ·  Bed {p.bedIndex + 1} {p.name} is still alarming", Palette.Critical);
+                Say(L.F("Central monitor  ·  Bed {0} {1} is still alarming", p.bedIndex + 1, p.name), Palette.Critical);
                 Play("alarm");
                 if (!p.teleFalse && minute - p.teleAlarmSince >= 30f && !flags.Contains("teleMissed" + p.id))
                 {
                     flags.Add("teleMissed" + p.id);
                     flags.Add("teleMissed");
                     telemetry.missedAlarms++;
-                    Log($"{Now}  {p.name}'s monitor alarmed for 30 minutes before anyone went to look.", Palette.Warn);
+                    Log(L.F("{0}  {1}'s monitor alarmed for 30 minutes before anyone went to look.", Now, p.name), Palette.Warn);
                 }
             }
         }
@@ -795,10 +795,10 @@ namespace NurseShift
             p.teleAcked = true;
             if (p.teleFalse || p.teleArtefact != TeleArtefact.None)
             {
-                string why = p.teleArtefact == TeleArtefact.ProbeOff ? "the finger probe had slipped off" : "the trace was just movement";
+                string why = p.teleArtefact == TeleArtefact.ProbeOff ? L.T("the finger probe had slipped off") : L.T("the trace was just movement");
                 p.teleArtefact = TeleArtefact.None;
                 p.teleArtefactUntil = minute;
-                Say($"{p.name} is fine - {why}. A false alarm.", Palette.TextDim);
+                Say(L.F("{0} is fine - {1}. A false alarm.", p.name, why), Palette.TextDim);
                 return;
             }
             if (p.teleLevel == 2 && !p.inArrest && p.condition != Condition.Palliative && minute - p.teleAlarmSince <= 15f)
@@ -810,8 +810,8 @@ namespace NurseShift
                     flags.Add("teleEarlyCatch");
                     Integrity(1f);
                     p.severity = Mathf.Max(0f, p.severity - 0.03f); // sat up, oxygen checked, fluids looked at: early nursing care
-                    Log($"{Now}  Telemetry caught {p.name}'s deterioration early; someone was at the bedside within {Mathf.Max(1, Mathf.RoundToInt(minute - p.teleAlarmSince))} min.", Palette.Good);
-                    Say($"Caught early: the monitor warned you before {p.name} crashed.", Palette.Good);
+                    Log(L.F("{0}  Telemetry caught {1}'s deterioration early; someone was at the bedside within {2} min.", Now, p.name, Mathf.Max(1, Mathf.RoundToInt(minute - p.teleAlarmSince))), Palette.Good);
+                    Say(L.F("Caught early: the monitor warned you before {0} crashed.", p.name), Palette.Good);
                 }
             }
         }
@@ -821,14 +821,14 @@ namespace NurseShift
         {
             var l = new List<string>();
             var t = telemetry;
-            if (t.attached == 0) { l.Add("Nobody was on telemetry tonight."); return l; }
-            l.Add($"Telemetry was used {t.attached} time{(t.attached == 1 ? "" : "s")} ({telemetrySlots} boxes on the ward).");
-            if (t.earlyCatches > 0) l.Add($"The monitor caught {t.earlyCatches} deterioration{(t.earlyCatches == 1 ? "" : "s")} early, and someone went straight to the bedside.");
-            if (t.alarms + t.falseAlarms > 0) l.Add($"{t.alarms} real alarm{(t.alarms == 1 ? "" : "s")}, {t.falseAlarms} false alarm{(t.falseAlarms == 1 ? "" : "s")} from movement or a loose probe.");
-            if (t.missedAlarms > 0) l.Add($"{t.missedAlarms} alarm{(t.missedAlarms == 1 ? "" : "s")} rang for half an hour before anyone looked.");
-            if (t.leadsPulled > 0) l.Add($"Leads were pulled off {t.leadsPulled} time{(t.leadsPulled == 1 ? "" : "s")} by a confused patient.");
-            if (t.arrestsSeen > 0) l.Add("The monitor showed an arrest the second it happened.");
-            if (t.poorChoices > 0) l.Add("A dying patient spent part of their last night wired to a monitor.");
+            if (t.attached == 0) { l.Add(L.T("Nobody was on telemetry tonight.")); return l; }
+            l.Add(t.attached == 1 ? L.F("Telemetry was used {0} time ({1} boxes on the ward).", t.attached, telemetrySlots) : L.F("Telemetry was used {0} times ({1} boxes on the ward).", t.attached, telemetrySlots));
+            if (t.earlyCatches > 0) l.Add(t.earlyCatches == 1 ? L.F("The monitor caught {0} deterioration early, and someone went straight to the bedside.", t.earlyCatches) : L.F("The monitor caught {0} deteriorations early, and someone went straight to the bedside.", t.earlyCatches));
+            if (t.alarms + t.falseAlarms > 0) l.Add(L.F("{0} {1}, {2} {3} from movement or a loose probe.", t.alarms, t.alarms == 1 ? L.T("real alarm") : L.T("real alarms"), t.falseAlarms, t.falseAlarms == 1 ? L.T("false alarm") : L.T("false alarms")));
+            if (t.missedAlarms > 0) l.Add(t.missedAlarms == 1 ? L.F("{0} alarm rang for half an hour before anyone looked.", t.missedAlarms) : L.F("{0} alarms rang for half an hour before anyone looked.", t.missedAlarms));
+            if (t.leadsPulled > 0) l.Add(t.leadsPulled == 1 ? L.F("Leads were pulled off {0} time by a confused patient.", t.leadsPulled) : L.F("Leads were pulled off {0} times by a confused patient.", t.leadsPulled));
+            if (t.arrestsSeen > 0) l.Add(L.T("The monitor showed an arrest the second it happened."));
+            if (t.poorChoices > 0) l.Add(L.T("A dying patient spent part of their last night wired to a monitor."));
             return l;
         }
 

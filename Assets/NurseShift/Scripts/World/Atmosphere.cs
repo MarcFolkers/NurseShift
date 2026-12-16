@@ -149,7 +149,7 @@ namespace NurseShift
 
             string Dim(string s) => "<color=" + UIKit.Hex(Palette.TextDim) + ">" + s + "</color>";
             SimpleInteractable.Make(root, "Radio switch", r.TransformPoint(new Vector3(0, 0.09f, 0)),
-                () => Atmosphere.RadioOn ? "Turn the radio off  ·  " + Dim("something soft for the small hours") : "Turn the radio on  ·  " + Dim("very quietly"),
+                () => Atmosphere.RadioOn ? L.T("Turn the radio off") + "  ·  " + Dim(L.T("something soft for the small hours")) : L.T("Turn the radio on") + "  ·  " + Dim(L.T("very quietly")),
                 () =>
                 {
                     Atmosphere.RadioOn = !Atmosphere.RadioOn;

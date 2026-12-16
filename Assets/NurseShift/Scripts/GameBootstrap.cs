@@ -123,7 +123,7 @@ namespace NurseShift
                 title.Show(canvas.transform, BeginShift);
                 DayNight.BuildTitleToggle(title.root, new Vector2(120, -412), m => { DayNight.Apply(ward.root, m); ShiftSim.StartHour = m == TimeOfDay.Day ? 7 : 23; AmbientNpcs.DayMode = m == TimeOfDay.Day; audioFx.Play("click"); });
                 RectTransform card = null;
-                var sb = UIKit.Btn(title.root, "Sound settings", Palette.A(Palette.PanelRaised, 0.92f), Palette.Text, 19, () =>
+                var sb = UIKit.Btn(title.root, L.T("Sound settings"), Palette.A(Palette.PanelRaised, 0.92f), Palette.Text, 19, () =>
                 {
                     audioFx.Play("click");
                     if (card) { Destroy(card.gameObject); card = null; }
@@ -133,6 +133,15 @@ namespace NurseShift
                 DifficultyUI.BuildTitleToggle(title.root, new Vector2(802, -412), _ => audioFx.Play("click"));
                 LearnMode.BuildTitleToggle(title.root, new Vector2(1036, -412), _ => audioFx.Play("click"));
                 Records.BuildPanel(title.root);
+                TitlePill.Make(title.root, "Language", new Vector2(1270, -412), new Vector2(200, 60), L.T("LANGUAGE  ·  change"),
+                    () => L.NL ? "Nederlands" : "English",
+                    () => L.NL ? new Color(1f, 0.55f, 0.15f) : Palette.Accent,
+                    () =>
+                    {
+                        audioFx.Play("click");
+                        L.Language = L.NL ? GameLanguage.English : GameLanguage.Dutch;
+                        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+                    });
             }
 
             sim.Toast += (msg, c) => { if (waitUntil > 0 && (c == Palette.Critical || c == Palette.Accent || c == Palette.High)) StopWait(); };
@@ -272,7 +281,7 @@ namespace NurseShift
             if (kb.f9Key.wasPressedThisFrame && (inspect >= 0 || scenic >= 0)) { inspect = -1; scenic = -1; player.controlsCamera = started && !reportShown; }
             if (kb.f4Key.wasPressedThisFrame && started && !reportShown && Application.isEditor) sim.minute = Mathf.Max(sim.minute, ShiftSim.ShiftLength - 0.5f);   // editor only: jump to the end of the shift
             if (kb.f3Key.wasPressedThisFrame && started && !reportShown && Application.isEditor) sim.minute = Mathf.Min(sim.minute + 30f, ShiftSim.ShiftLength - 1f);   // editor only: skip 30 minutes
-            if (kb.mKey.wasPressedThisFrame) { GameSettings.Muted = !GameSettings.Muted; sim.Say(GameSettings.Muted ? "Sound muted (M)" : "Sound on (M)", Palette.TextDim); }
+            if (kb.mKey.wasPressedThisFrame) { GameSettings.Muted = !GameSettings.Muted; sim.Say(GameSettings.Muted ? L.T("Sound muted (M)") : L.T("Sound on (M)"), Palette.TextDim); }
             if (kb.f8Key.wasPressedThisFrame) scenic = -1;
             if (kb.f5Key.wasPressedThisFrame && started) { scenic = (scenic + 1) % ScenicShots.Length; inspect = -1; }
             if (scenic >= 0)
@@ -352,13 +361,13 @@ namespace NurseShift
                 var t = sim.Charge.task;
                 float prog = Mathf.Clamp01((sim.minute - t.start) / Mathf.Max(0.1f, t.end - t.start));
                 walk.SetTask(t.label.Replace(" - ", "  ·  "), prog);
-                walk.stateText = "TIME PASSES WHILE YOU WORK";
+                walk.stateText = L.T("TIME PASSES WHILE YOU WORK");
                 if (t.patient != null) { var b = ward.BedOf(t.patient); if (b) player.LookAtPoint(b.FocusPoint); }
             }
             else
             {
-                walk.SetTask(waitUntil > 0 ? $"Waiting at the station  ·  until {ShiftSim.Clock(waitUntil)}" : null, waitUntil > 0 ? 1f - (waitUntil - sim.minute) / 15f : 0f);
-                walk.stateText = waitUntil > 0 ? "WAITING  -  ESC TO STOP" : "";
+                walk.SetTask(waitUntil > 0 ? L.F("Waiting at the station  ·  until {0}", ShiftSim.Clock(waitUntil)) : null, waitUntil > 0 ? 1f - (waitUntil - sim.minute) / 15f : 0f);
+                walk.stateText = waitUntil > 0 ? L.T("WAITING  -  ESC TO STOP") : "";
                 player.ClearLookAt();
                 if (obsResultFor != null && !ui) { var p = obsResultFor; obsResultFor = null; ShowObsResult(p); }
             }
@@ -406,7 +415,7 @@ namespace NurseShift
                         {
                             dilemmaCooldown = 1.5f;
                             LearnCards.Show(canvas.transform, d.id);
-                            if (first) sim.Say("Walk the ward with WASD. Press E at a bed, Tab for the ward board.", Palette.Cyan);
+                            if (first) sim.Say(L.T("Walk the ward with WASD. Press E at a bed, Tab for the ward board."), Palette.Cyan);
                         });
                     }
                 }
@@ -470,7 +479,7 @@ namespace NurseShift
         {
             if (Working) return;
             waitUntil = sim.minute + minutes;
-            sim.Say($"You wait at the station until {ShiftSim.Clock(waitUntil)}. Anything urgent will stop the wait.", Palette.TextDim);
+            sim.Say(L.F("You wait at the station until {0}. Anything urgent will stop the wait.", ShiftSim.Clock(waitUntil)), Palette.TextDim);
         }
 
         void StopWait() { waitUntil = -1f; }
@@ -492,22 +501,22 @@ namespace NurseShift
             string Row(string label, string val, int score) => $"{label}<pos=38%><color={UIKit.Hex(Palette.ForSubScore(score))}><b>{val}</b></color>{(score > 0 ? $"  <color={UIKit.Hex(Palette.TextDim)}>+{score}</color>" : "")}";
             var lines = new List<string>
             {
-                Row("Resp rate", Mathf.RoundToInt(v.rr) + " /min", News2.Rr(v.rr)),
-                Row("SpO2", Mathf.RoundToInt(v.spo2) + "%" + (p.scale2 ? "  (scale 2)" : ""), News2.Spo2(v.spo2, v.onO2, p.scale2)),
-                Row("Oxygen", v.onO2 ? "on oxygen" : "room air", News2.Air(v.onO2)),
-                Row("Systolic BP", Mathf.RoundToInt(v.sbp) + " mmHg", News2.Sbp(v.sbp)),
-                Row("Pulse", Mathf.RoundToInt(v.hr) + " /min", News2.Hr(v.hr)),
-                Row("Conscious", v.avpu.ToString(), News2.Conscious(v.avpu)),
-                Row("Temperature", v.temp.ToString("0.0") + " C", News2.Temp(v.temp)),
+                Row(L.T("Resp rate"), Mathf.RoundToInt(v.rr) + " /min", News2.Rr(v.rr)),
+                Row("SpO2", Mathf.RoundToInt(v.spo2) + "%" + (p.scale2 ? L.T("  (scale 2)") : ""), News2.Spo2(v.spo2, v.onO2, p.scale2)),
+                Row(L.T("Oxygen"), v.onO2 ? L.T("on oxygen") : L.T("room air"), News2.Air(v.onO2)),
+                Row(L.T("Systolic BP"), Mathf.RoundToInt(v.sbp) + " mmHg", News2.Sbp(v.sbp)),
+                Row(L.T("Pulse"), Mathf.RoundToInt(v.hr) + " /min", News2.Hr(v.hr)),
+                Row(L.T("Conscious"), L.E(v.avpu), News2.Conscious(v.avpu)),
+                Row(L.T("Temperature"), v.temp.ToString("0.0") + " C", News2.Temp(v.temp)),
             };
             string body = string.Join("\n", lines) + $"\n\n<size=30><color={UIKit.Hex(Palette.ForNews(p.observedNews))}><b>NEWS2  {p.observedNews}</b></color></size>\n{News2.Guidance(p.observedNews)}";
             var items = new List<ActionMenu.Item>();
             string why = sim.CanAssign(sim.Charge, p, TaskKind.Escalate);
-            items.Add(new ActionMenu.Item { label = "Phone the doctor now (SBAR)", hint = why ?? "4 min on the phone", enabled = why == null, act = () => DoPersonally(p, TaskKind.Escalate) });
+            items.Add(new ActionMenu.Item { label = L.T("Phone the doctor now (SBAR)"), hint = why ?? L.T("4 min on the phone"), enabled = why == null, act = () => DoPersonally(p, TaskKind.Escalate) });
             if (!p.dnacpr && p.observedNews >= 7 && !p.rapidResponse)
-                items.Add(new ActionMenu.Item { label = "Pull the emergency buzzer: rapid response", hint = "The team runs to this bed now", act = () => sim.RequestDoctor(p, sim.Charge, true) });
-            items.Add(new ActionMenu.Item { label = "Back to the ward", hint = "", act = null });
-            ShowMenu($"Observations  ·  {sim.Now}", p.name, body, items, Palette.ForNews(p.observedNews));
+                items.Add(new ActionMenu.Item { label = L.T("Pull the emergency buzzer: rapid response"), hint = L.T("The team runs to this bed now"), act = () => sim.RequestDoctor(p, sim.Charge, true) });
+            items.Add(new ActionMenu.Item { label = L.T("Back to the ward"), hint = "", act = null });
+            ShowMenu(L.F("Observations  ·  {0}", sim.Now), p.name, body, items, Palette.ForNews(p.observedNews));
         }
 
         void Restart() { Campaign.RequeueCurrent(); SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); }

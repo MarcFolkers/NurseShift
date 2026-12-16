@@ -74,28 +74,32 @@ namespace NurseShift
             var n = l.Select(s => s.name).ToList();
             if (n.Count == 0) return "";
             if (n.Count == 1) return n[0];
-            return string.Join(", ", n.Take(n.Count - 1)) + " and " + n[n.Count - 1];
+            return string.Join(", ", n.Take(n.Count - 1)) + L.T(" and ") + n[n.Count - 1];
         }
 
         /// <summary>Why this person cannot go on break now (null = they can).</summary>
         public static string CanSend(ShiftSim sim, Staff s)
         {
             Bind(sim);
-            if (s == null || !s.present) return "Not on the ward";
-            if (sim.ended) return "The shift is over";
-            if (onBreak != null) return onBreak == s ? $"On break until {ShiftSim.Clock(breakTask != null ? breakTask.end : sim.minute)}" : $"One at a time: {onBreak.name} is on break until {ShiftSim.Clock(breakTask != null ? breakTask.end : sim.minute)}";
-            if (HadBreak(s)) return $"{(s == sim.Charge ? "You" : s.name)} already had a break at {ShiftSim.Clock(hadBreakAt[s])}";
-            if (sim.minute < 45f) return "Too early: let the ward settle first";
-            if (sim.minute > ShiftSim.ShiftLength - 50f) return $"Too late: {ShiftSim.NextTeam} is nearly here";
-            if (s.Busy) return $"{(s == sim.Charge ? "You are" : s.name + " is")} busy ({s.task.label})";
-            if (Pacer.WardInTrouble(sim)) return "Not now: the ward needs everyone (emergency, alarm or bells ringing)";
+            if (s == null || !s.present) return L.T("Not on the ward");
+            if (sim.ended) return L.T("The shift is over");
+            if (onBreak != null)
+            {
+                string until = ShiftSim.Clock(breakTask != null ? breakTask.end : sim.minute);
+                return onBreak == s ? L.F("On break until {0}", until) : L.F("One at a time: {0} is on break until {1}", onBreak.name, until);
+            }
+            if (HadBreak(s)) return s == sim.Charge ? L.F("You already had a break at {0}", ShiftSim.Clock(hadBreakAt[s])) : L.F("{0} already had a break at {1}", s.name, ShiftSim.Clock(hadBreakAt[s]));
+            if (sim.minute < 45f) return L.T("Too early: let the ward settle first");
+            if (sim.minute > ShiftSim.ShiftLength - 50f) return L.F("Too late: {0} is nearly here", ShiftSim.NextTeam);
+            if (s.Busy) return s == sim.Charge ? L.F("You are busy ({0})", s.task.label) : L.F("{0} is busy ({1})", s.name, s.task.label);
+            if (Pacer.WardInTrouble(sim)) return L.T("Not now: the ward needs everyone (emergency, alarm or bells ringing)");
             int others = sim.staff.Count(o => o != s && o.present && o != sim.Charge);
             if (s == sim.Charge)
             {
                 if (!sim.staff.Any(o => o != s && o.present && (o.role == Role.Nurse || o.role == Role.Agency)))
-                    return "A registered nurse must hold the bleep while you are off the ward";
+                    return L.T("A registered nurse must hold the bleep while you are off the ward");
             }
-            else if (others < 1) return "Nobody else would be left on the floor with you";
+            else if (others < 1) return L.T("Nobody else would be left on the floor with you");
             return null;
         }
 
@@ -105,7 +109,7 @@ namespace NurseShift
         {
             var why = CanSend(sim, s);
             if (why != null) { sim.Say(why, Palette.TextDim); sim.Play("deny"); return false; }
-            sim.Occupy(s, BreakMinutes, BreakLabel);
+            sim.Occupy(s, BreakMinutes, L.T(BreakLabel));
             if (s.task == null) return false;
             onBreak = s;
             breakTask = s.task;
@@ -114,13 +118,13 @@ namespace NurseShift
             if (s == sim.Charge)
             {
                 var holder = sim.staff.FirstOrDefault(o => o != s && o.present && (o.role == Role.Nurse || o.role == Role.Agency));
-                sim.Say($"{(holder != null ? holder.name : "A colleague")} holds the bleep. Thirty minutes off your feet.", Palette.Calm);
-                sim.Log($"{sim.Now}  You took a 30-minute break{(holder != null ? $"; {holder.name} held the bleep" : "")}.", Palette.Calm);
+                sim.Say(holder != null ? L.F("{0} holds the bleep. Thirty minutes off your feet.", holder.name) : L.T("A colleague holds the bleep. Thirty minutes off your feet."), Palette.Calm);
+                sim.Log(holder != null ? L.F("{0}  You took a 30-minute break; {1} held the bleep.", sim.Now, holder.name) : L.F("{0}  You took a 30-minute break.", sim.Now), Palette.Calm);
             }
             else
             {
-                sim.Say($"{s.name} goes for a 30-minute break. Back at {ShiftSim.Clock(breakTask.end)}.", Palette.Calm);
-                sim.Log($"{sim.Now}  You sent {s.name} on a 30-minute break.", Palette.Calm);
+                sim.Say(L.F("{0} goes for a 30-minute break. Back at {1}.", s.name, ShiftSim.Clock(breakTask.end)), Palette.Calm);
+                sim.Log(L.F("{0}  You sent {1} on a 30-minute break.", sim.Now, s.name), Palette.Calm);
             }
             return true;
         }
@@ -135,7 +139,7 @@ namespace NurseShift
 
             // a break given elsewhere (the 05:30 "tears" dilemma) counts too
             foreach (var s in sim.staff)
-                if (s.present && s.task != null && s.task != breakTask && s.task.label == BreakLabel && !hadBreakAt.ContainsKey(s))
+                if (s.present && s.task != null && s.task != breakTask && (s.task.label == BreakLabel || s.task.label == L.T(BreakLabel)) && !hadBreakAt.ContainsKey(s))
                     hadBreakAt[s] = sim.minute;
 
             if (onBreak != null && onBreak.task != breakTask) EndBreak(sim);
@@ -147,7 +151,9 @@ namespace NurseShift
                 var waiting = sim.staff.Where(s => Owed(sim, s) && !HadBreak(s) && s != onBreak).ToList();
                 if (waiting.Count > 0)
                 {
-                    sim.Say($"{Names(waiting)} {(waiting.Count == 1 ? "hasn't" : "haven't")} had a break yet. Send them from the ward computer, one at a time, before {ShiftSim.Clock(DeadlineAt)}.", Palette.Calm);
+                    sim.Say(waiting.Count == 1
+                        ? L.F("{0} hasn't had a break yet. Send them from the ward computer, one at a time, before {1}.", Names(waiting), ShiftSim.Clock(DeadlineAt))
+                        : L.F("{0} haven't had a break yet. Send them from the ward computer, one at a time, before {1}.", Names(waiting), ShiftSim.Clock(DeadlineAt)), Palette.Calm);
                     LearnCards.Show(canvas, "breaks");
                 }
             }
@@ -162,14 +168,14 @@ namespace NurseShift
                     missed.Add(s);
                     sim.Morale(s, -0.12f);
                     s.fatigue = Mathf.Min(1f, s.fatigue + 0.1f);
-                    sim.Log($"{sim.Now}  {s.name} has worked five hours without a break.", Palette.Warn);
+                    sim.Log(L.F("{0}  {1} has worked five hours without a break.", sim.Now, s.name), Palette.Warn);
                 }
                 if (none.Count > 0)
-                    sim.Say($"{Names(none)} {(none.Count == 1 ? "has" : "have")} had no break all night. It shows.", Palette.Warn);
+                    sim.Say(none.Count == 1 ? L.F("{0} has had no break all night. It shows.", Names(none)) : L.F("{0} have had no break all night. It shows.", Names(none)), Palette.Warn);
                 else if (owed.Count > 0)
                 {
                     sim.TeamMorale(0.03f);
-                    sim.Log($"{sim.Now}  Everyone on the team had a proper break before {ShiftSim.Clock(DeadlineAt)}.", Palette.Good);
+                    sim.Log(L.F("{0}  Everyone on the team had a proper break before {1}.", sim.Now, ShiftSim.Clock(DeadlineAt)), Palette.Good);
                 }
             }
         }
@@ -188,13 +194,14 @@ namespace NurseShift
             {
                 hadBreakAt[s] = breakStart;
                 missed.Remove(s);
-                if (s == sim.Charge) sim.Say("Back from your break. The ward looks a little sharper.", Palette.Good);
-                else sim.Say($"{s.name} is back from break, with some colour in their face.", Palette.Good);
+                if (s == sim.Charge) sim.Say(L.T("Back from your break. The ward looks a little sharper."), Palette.Good);
+                else sim.Say(L.F("{0} is back from break, with some colour in their face.", s.name), Palette.Good);
             }
             else
             {
-                sim.Say($"{(s == sim.Charge ? "Your" : s.name + "'s")} break was cut short after {Mathf.RoundToInt(rested)} min. It doesn't count as a break.", Palette.TextDim);
-                sim.Log($"{sim.Now}  {(s == sim.Charge ? "Your" : s.name + "'s")} break was cut short after {Mathf.RoundToInt(rested)} minutes.", Palette.TextDim);
+                int mins = Mathf.RoundToInt(rested);
+                sim.Say(s == sim.Charge ? L.F("Your break was cut short after {0} min. It doesn't count as a break.", mins) : L.F("{0}'s break was cut short after {1} min. It doesn't count as a break.", s.name, mins), Palette.TextDim);
+                sim.Log(s == sim.Charge ? L.F("{0}  Your break was cut short after {1} minutes.", sim.Now, mins) : L.F("{0}  {1}'s break was cut short after {2} minutes.", sim.Now, s.name, mins), Palette.TextDim);
             }
             sim.Changed(s);
         }
@@ -209,16 +216,18 @@ namespace NurseShift
             if (team.Count == 0) yield break;
             int had = team.Count(HadBreak);
             string hint = onBreak != null
-                ? $"{(onBreak == sim.Charge ? "You are" : onBreak.name + " is")} on break until {ShiftSim.Clock(breakTask != null ? breakTask.end : sim.minute)}"
-                : $"{had} of {team.Count} on duty have had a break  ·  one at a time, 30 min";
+                ? (onBreak == sim.Charge
+                    ? L.F("You are on break until {0}", ShiftSim.Clock(breakTask != null ? breakTask.end : sim.minute))
+                    : L.F("{0} is on break until {1}", onBreak.name, ShiftSim.Clock(breakTask != null ? breakTask.end : sim.minute)))
+                : L.F("{0} of {1} on duty have had a break  ·  one at a time, 30 min", had, team.Count);
             yield return new ActionMenu.Item
             {
-                label = "Team breaks",
+                label = L.T("Team breaks"),
                 hint = hint,
                 act = () =>
                 {
                     var g = GameBootstrap.Instance;
-                    if (g != null) g.ShowMenu("Ward computer", "Team breaks", BreakBoard(sim), BreakItems(sim), Palette.Calm);
+                    if (g != null) g.ShowMenu(L.T("Ward computer"), L.T("Team breaks"), BreakBoard(sim), BreakItems(sim), Palette.Calm);
                 }
             };
         }
@@ -226,7 +235,7 @@ namespace NurseShift
         static string BreakBoard(ShiftSim sim)
         {
             var sb = new System.Text.StringBuilder();
-            sb.Append($"Everyone needs 30 minutes off the ward. One at a time, and not while the ward is in trouble. Plan them before {ShiftSim.Clock(DeadlineAt)}.");
+            sb.Append(L.F("Everyone needs 30 minutes off the ward. One at a time, and not while the ward is in trouble. Plan them before {0}.", ShiftSim.Clock(DeadlineAt)));
             return sb.ToString();
         }
 
@@ -237,11 +246,11 @@ namespace NurseShift
             {
                 var st = s;
                 string why = CanSend(sim, st);
-                string tired = $"tiredness {Mathf.RoundToInt(st.fatigue * 100f)}%";
+                string tired = L.F("tiredness {0}%", Mathf.RoundToInt(st.fatigue * 100f));
                 items.Add(new ActionMenu.Item
                 {
-                    label = HadBreak(st) ? $"{st.name}  <size=70%><color={UIKit.Hex(Palette.Good)}>break taken</color></size>" : $"Send {st.name} on a 30-min break",
-                    hint = (why ?? "Back rested in half an hour") + "  ·  " + tired,
+                    label = HadBreak(st) ? L.F("{0}  <size=70%><color={1}>break taken</color></size>", st.name, UIKit.Hex(Palette.Good)) : L.F("Send {0} on a 30-min break", st.name),
+                    hint = (why ?? L.T("Back rested in half an hour")) + "  ·  " + tired,
                     enabled = why == null,
                     act = () => Send(sim, st),
                 });
@@ -250,12 +259,12 @@ namespace NurseShift
             string ywhy = CanSend(sim, you);
             items.Add(new ActionMenu.Item
             {
-                label = HadBreak(you) ? $"You  <size=70%><color={UIKit.Hex(Palette.Good)}>break taken</color></size>" : "Take your own 30-min break",
-                hint = (ywhy ?? "A nurse holds the bleep; time runs fast") + $"  ·  tiredness {Mathf.RoundToInt(you.fatigue * 100f)}%",
+                label = HadBreak(you) ? L.F("You  <size=70%><color={0}>break taken</color></size>", UIKit.Hex(Palette.Good)) : L.T("Take your own 30-min break"),
+                hint = (ywhy ?? L.T("A nurse holds the bleep; time runs fast")) + "  ·  " + L.F("tiredness {0}%", Mathf.RoundToInt(you.fatigue * 100f)),
                 enabled = ywhy == null,
                 act = () => Send(sim, you),
             });
-            items.Add(new ActionMenu.Item { label = "Back", hint = "", act = null });
+            items.Add(new ActionMenu.Item { label = L.T("Back"), hint = "", act = null });
             return items;
         }
 
@@ -266,13 +275,13 @@ namespace NurseShift
         {
             Bind(sim);
             var colleagues = sim.staff.Where(s => Colleague(sim, s) && (firstSeen.ContainsKey(s) || hadBreakAt.ContainsKey(s))).ToList();
-            if (colleagues.Count == 0) return "You worked alone tonight.";
+            if (colleagues.Count == 0) return L.T("You worked alone tonight.");
             var got = colleagues.Where(HadBreak).ToList();
             var without = sim.staff.Where(s => missed.Contains(s) && !HadBreak(s)).ToList();
-            string you = HadBreak(sim.Charge) ? " You took one too." : "";
-            if (got.Count == 0) return $"Nobody on the team had a break tonight.{you}";
-            if (without.Count == 0) return $"Breaks: {Names(got)} got a proper break.{you}";
-            return $"Breaks: {Names(got)} got a proper break; {Names(without)} worked the night without one.{you}";
+            string you = HadBreak(sim.Charge) ? L.T(" You took one too.") : "";
+            if (got.Count == 0) return L.F("Nobody on the team had a break tonight.{0}", you);
+            if (without.Count == 0) return L.F("Breaks: {0} got a proper break.{1}", Names(got), you);
+            return L.F("Breaks: {0} got a proper break; {1} worked the night without one.{2}", Names(got), Names(without), you);
         }
     }
 

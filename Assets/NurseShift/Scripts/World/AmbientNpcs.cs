@@ -233,34 +233,34 @@ namespace NurseShift
             switch (k)
             {
                 case AmbientKind.Cleaner:
-                    npcName = day ? "Gerda" : "Ria"; role = "cleaner"; female = true;
+                    npcName = day ? "Gerda" : "Ria"; role = L.T("cleaner"); female = true;
                     skin = day ? Palette.Skin[4] : Palette.Skin[1]; outfit = CharacterFactory.Outfit.Cleaner;
                     cloth = new Color(0.88f, 0.48f, 0.42f); hair = day ? "Hair_SimpleParted" : "Hair_Long";
                     hairCol = day ? Palette.HairGrey : Palette.Hair; height = 1.6f;
                     break;
                 case AmbientKind.Porter:
-                    npcName = day ? "Kofi" : "Dennis"; role = "porter"; female = false;
+                    npcName = day ? "Kofi" : "Dennis"; role = L.T("porter"); female = false;
                     skin = day ? Palette.Skin[2] : Palette.Skin[0]; outfit = CharacterFactory.Outfit.Porter;
                     cloth = new Color(0.48f, 0.18f, 0.24f); hair = "Hair_Buzzed";
                     hairCol = day ? Palette.Hair : Palette.HairGrey; height = 1.8f;
                     break;
                 case AmbientKind.SiteManager:
-                    npcName = "Yvonne"; role = "night site manager"; female = true;
+                    npcName = "Yvonne"; role = L.T("night site manager"); female = true;
                     skin = Palette.Skin[2]; outfit = CharacterFactory.Outfit.Physio;
                     cloth = new Color(0.14f, 0.2f, 0.36f); hair = "Hair_Buns"; hairCol = Palette.Hair; height = 1.68f;
                     break;
                 case AmbientKind.Physio:
-                    npcName = "Tom"; role = "physiotherapist"; female = false;
+                    npcName = "Tom"; role = L.T("physiotherapist"); female = false;
                     skin = Palette.Skin[3]; outfit = CharacterFactory.Outfit.Physio;
                     cloth = new Color(0.18f, 0.56f, 0.74f); hair = "Hair_SimpleParted"; hairCol = new Color(0.45f, 0.3f, 0.18f); height = 1.8f;
                     break;
                 case AmbientKind.Doctor:
-                    npcName = "Dr. Kemal"; role = "doctor on call"; female = false;
+                    npcName = "Dr. Kemal"; role = L.T("doctor on call"); female = false;
                     skin = Palette.Skin[2]; outfit = CharacterFactory.Outfit.Doctor;
                     cloth = new Color(0.93f, 0.95f, 0.97f); hair = "Hair_SimpleParted"; hairCol = Palette.Hair; height = 1.8f;
                     break;
                 default:
-                    npcName = "Noor"; role = "pharmacist"; female = true;
+                    npcName = "Noor"; role = L.T("pharmacist"); female = true;
                     skin = Palette.Skin[1]; outfit = CharacterFactory.Outfit.Doctor;
                     cloth = new Color(0.74f, 0.83f, 0.94f); hair = "Hair_Long"; hairCol = Palette.Hair; height = 1.64f;
                     break;
@@ -659,11 +659,11 @@ namespace NurseShift
                 last = p;
                 var slot = WardLayout.Beds[Mathf.Clamp(p.bedIndex, 0, WardLayout.Beds.Length - 1)];
                 bool rush = p.rapidResponse;
-                if (rush) Say($"Rapid response! Which bed - {Title(p)}?", Palette.Critical);
+                if (rush) Say(L.F("Rapid response! Which bed - {0}?", Title(p)), Palette.Critical);
                 yield return RouteFast(slot.approach, NavGraph.Nodes[NavGraph.N(slot.approach)], rush ? 2.7f : 0f);
                 yield return Face(slot.pos);
                 atPatient = p;
-                Say(rush ? $"I'm here. Oxygen on, let's get a line in." : $"Hello {Title(p)}, I'm Dr. Kemal. Let's have a look at you.", rush ? Palette.Critical : Palette.Cyan);
+                Say(rush ? L.T("I'm here. Oxygen on, let's get a line in.") : L.F("Hello {0}, I'm Dr. Kemal. Let's have a look at you.", Title(p)), rush ? Palette.Critical : Palette.Cyan);
                 talkingAnim = true;
                 // examine until the sim has the review (it waits for him), with a safety cap
                 float t = 0f;
@@ -922,7 +922,7 @@ namespace NurseShift
 
         // ------------------------------------------------------------------ talking
 
-        string Prompt() => $"Talk to {npcName} ({role})";
+        string Prompt() => L.F("Talk to {0} ({1})", npcName, role);
 
         void OnTalk()
         {
@@ -946,10 +946,10 @@ namespace NurseShift
         string NextLine()
         {
             var lines = Lines();
-            if (lines.Length == 0) return "Evening!";
+            if (lines.Length == 0) return L.T("Evening!");
             string s = lines[lineIdx % lines.Length];
             lineIdx++;
-            return s;
+            return L.T(s);
         }
 
         string[] Lines()
@@ -1021,9 +1021,7 @@ namespace NurseShift
             }
         }
 
-        static string Title(Patient p) => (p.female ? "Mrs. " : "Mr. ") + p.shortName;
-        static string His(Patient p) => p.female ? "her" : "his";
-        static string He(Patient p) => p.female ? "She" : "He";
+        static string Title(Patient p) => (p.female ? L.T("Mrs. ") : L.T("Mr. ")) + p.shortName;
 
         /// <summary>A small, useful observation built from the real sim state (null if nothing to say).</summary>
         string Hint()
@@ -1037,44 +1035,44 @@ namespace NurseShift
                 bool restless = p.condition == Condition.HipDelirium && (p.comfort < 40f || p.callBell) && !p.sitter && !p.sedated;
                 bool lay = kind == AmbientKind.Cleaner || kind == AmbientKind.Porter || kind == AmbientKind.SiteManager;
                 if (lay && restless)
-                    found.Add($"{Title(p)} asked me twice where {His(p)} {(p.female ? "husband" : "wife")} is. {He(p)} keeps trying to get out of bed.");
+                    found.Add(p.female ? L.F("{0} asked me twice where her husband is. She keeps trying to get out of bed.", Title(p)) : L.F("{0} asked me twice where his wife is. He keeps trying to get out of bed.", Title(p)));
                 if (lay && p.callBell && sim.minute - p.callBellSince > 6f)
-                    found.Add($"The bell in {room} has been going a while. I think it's {Title(p)}.");
+                    found.Add(L.F("The bell in {0} has been going a while. I think it's {1}.", L.T(room), Title(p)));
                 if ((kind == AmbientKind.Cleaner || kind == AmbientKind.Porter) && p.severity > 0.62f && p.ObsAge(sim.minute) > 90f)
-                    found.Add($"{Title(p)} looked ever so grey when I went past. Breathing fast, too.");
+                    found.Add(L.F("{0} looked ever so grey when I went past. Breathing fast, too.", Title(p)));
                 if (lay && p.condition == Condition.Palliative && p.comfort < 40f)
-                    found.Add($"{Title(p)} seemed uncomfortable. Moaning a bit, poor {(p.female ? "love" : "man")}.");
+                    found.Add(p.female ? L.F("{0} seemed uncomfortable. Moaning a bit, poor love.", Title(p)) : L.F("{0} seemed uncomfortable. Moaning a bit, poor man.", Title(p)));
                 if (kind == AmbientKind.SiteManager)
                 {
                     if (p.hasObs && p.observedNews >= 5 && !p.doctorRequested)
-                        found.Add($"My dashboard says {Title(p)} scored NEWS {p.observedNews}. Has a doctor been called?");
+                        found.Add(L.F("My dashboard says {0} scored NEWS {1}. Has a doctor been called?", Title(p), p.observedNews));
                     if (p.ObsStale(sim.minute) && p.severity > 0.4f)
-                        found.Add($"{Title(p)}'s obs are overdue on my screen. Worth a look.");
+                        found.Add(L.F("{0}'s obs are overdue on my screen. Worth a look.", Title(p)));
                 }
                 if (kind == AmbientKind.Physio)
                 {
                     if (p.condition == Condition.HipDelirium)
-                        found.Add($"{Title(p)} must not stand up alone yet. Keep {His(p)} frame in reach and the bed low.");
+                        found.Add(p.female ? L.F("{0} must not stand up alone yet. Keep her frame in reach and the bed low.", Title(p)) : L.F("{0} must not stand up alone yet. Keep his frame in reach and the bed low.", Title(p)));
                     if (p.condition == Condition.COPD)
-                        found.Add($"{Title(p)} breathes easier sitting right up. Pillows behind {(p.female ? "her" : "him")}, please.");
+                        found.Add(p.female ? L.F("{0} breathes easier sitting right up. Pillows behind her, please.", Title(p)) : L.F("{0} breathes easier sitting right up. Pillows behind him, please.", Title(p)));
                     if (p.condition == Condition.HeartFailure)
-                        found.Add($"{Title(p)} gets breathless lying flat. Prop {(p.female ? "her" : "him")} up.");
+                        found.Add(p.female ? L.F("{0} gets breathless lying flat. Prop her up.", Title(p)) : L.F("{0} gets breathless lying flat. Prop him up.", Title(p)));
                 }
                 if (kind == AmbientKind.Pharmacist)
                 {
                     if (p.condition == Condition.GIBleed && !p.treated)
-                        found.Add($"{Title(p)}'s enoxaparin is still on the chart. If it's on hold, please cross it off.");
+                        found.Add(L.F("{0}'s enoxaparin is still on the chart. If it's on hold, please cross it off.", Title(p)));
                     if (p.condition == Condition.HeartFailure && !p.treated)
-                        found.Add($"{Title(p)}'s furosemide isn't signed for. Was it given?");
+                        found.Add(L.F("{0}'s furosemide isn't signed for. Was it given?", Title(p)));
                     if (p.condition == Condition.COPD && !p.onHighFlow)
-                        found.Add($"{Title(p)} is a CO2 retainer. Target sats 88 to 92, not higher.");
+                        found.Add(L.F("{0} is a CO2 retainer. Target sats 88 to 92, not higher.", Title(p)));
                 }
             }
             if (kind == AmbientKind.SiteManager)
             {
                 int stale = 0;
                 foreach (var p in sim.patients) if (p.Active && p.ObsStale(sim.minute)) stale++;
-                if (stale >= 2) found.Add($"{stale} sets of obs are overdue on my dashboard for 4B.");
+                if (stale >= 2) found.Add(L.F("{0} sets of obs are overdue on my dashboard for 4B.", stale));
             }
             if (found.Count == 0) return null;
             var s = found[hintIdx % found.Count];
@@ -1086,10 +1084,10 @@ namespace NurseShift
         {
             switch (kind)
             {
-                case AmbientKind.Cleaner: return "Mind your toes, love, coming through!";
-                case AmbientKind.Porter: return "Beep beep! Wheels coming through.";
-                case AmbientKind.Doctor: return "Excuse me, I need to get to my patient!";
-                default: return "Sorry, can I just squeeze past?";
+                case AmbientKind.Cleaner: return L.T("Mind your toes, love, coming through!");
+                case AmbientKind.Porter: return L.T("Beep beep! Wheels coming through.");
+                case AmbientKind.Doctor: return L.T("Excuse me, I need to get to my patient!");
+                default: return L.T("Sorry, can I just squeeze past?");
             }
         }
     }

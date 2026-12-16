@@ -50,6 +50,7 @@ namespace NurseShift
         public const float QuickBellLimit = 10f;
         public const float EarlyCallLimit = 30f;
 
+        // English keys: translate where shown (L.T(a.name), L.T(a.desc)).
         public static readonly BadgeDef[] Achievements =
         {
             new BadgeDef { id = "rec.perfect", name = "Perfect night", glyph = "P", tint = Palette.Accent, desc = "All three scores 4+, no unexpected death, no falls, every bell answered within 15 minutes" },
@@ -135,12 +136,12 @@ namespace NurseShift
 
         public static string SlotLabel(string slot)
         {
-            if (slot == "freeNight") return "Free shift, night";
-            if (slot == "freeDay") return "Free shift, day";
+            if (slot == "freeNight") return L.T("Free shift, night");
+            if (slot == "freeDay") return L.T("Free shift, day");
             if (slot != null && slot.StartsWith("career", StringComparison.Ordinal) && int.TryParse(slot.Substring(6), out int n))
             {
                 var d = Campaign.Def(n);
-                return $"Night {n}, {d.day}";
+                return L.F("Night {0}, {1}", n, L.T(d.day));
             }
             return slot;
         }
@@ -176,9 +177,15 @@ namespace NurseShift
 
         static int ComfortRounds(ShiftSim sim)
         {
+            // The log line is written (and translated) by WardJobs; match the English and the current language.
+            string local = L.T("{0}  You did a comfort round of the whole ward.");
+            int hole = local.IndexOf("{0}", StringComparison.Ordinal);
+            if (hole >= 0) local = local.Substring(hole + 3);
+            local = local.Trim().TrimEnd('.');
             int n = 0;
             foreach (var e in sim.log)
-                if (e.text != null && e.text.IndexOf("comfort round of the whole ward", StringComparison.OrdinalIgnoreCase) >= 0) n++;
+                if (e.text != null && (e.text.IndexOf("comfort round of the whole ward", StringComparison.OrdinalIgnoreCase) >= 0
+                    || (local.Length > 0 && e.text.IndexOf(local, StringComparison.OrdinalIgnoreCase) >= 0))) n++;
             return n;
         }
 
@@ -259,28 +266,28 @@ namespace NurseShift
             string label = SlotLabel(slot);
             string dim = UIKit.Hex(Palette.TextDim), good = UIKit.Hex(Palette.Good), acc = UIKit.Hex(Palette.Accent);
             if (first)
-                lines.Add($"<color={acc}><b>First personal best</b></color>  {label}: {stars} {Plural(stars, "star")}, score {avg:0.0}");
+                lines.Add(L.F("<color={0}><b>First personal best</b></color>  {1}: {2}, score {3:0.0}", acc, label, StarCount(stars), avg));
             else if (better)
-                lines.Add($"<color={good}><b>New personal best!</b></color>  {label}: {stars} {Plural(stars, "star")}, score {avg:0.0}  <color={dim}>(was {oldStars} {Plural(oldStars, "star")}, {oldAvg:0.0})</color>");
+                lines.Add(L.F("<color={0}><b>New personal best!</b></color>  {1}: {2}, score {3:0.0}  <color={4}>(was {5}, {6:0.0})</color>", good, label, StarCount(stars), avg, dim, StarCount(oldStars), oldAvg));
             else
-                lines.Add($"<color={dim}>Personal best</color>  {label}: {e.stars} {Plural(e.stars, "star")}, score {e.avg:0.0}  <color={dim}>(tonight {stars}, {avg:0.0})</color>");
+                lines.Add(L.F("<color={0}>Personal best</color>  {1}: {2}, score {3:0.0}  <color={0}>(tonight {4}, {5:0.0})</color>", dim, label, StarCount(e.stars), e.avg, stars, avg));
 
             if (perfect)
-                lines.Add($"<color={acc}><b>Perfect night!</b></color>  <color={dim}>All scores 4+, nobody lost or hurt, every bell answered within 15 minutes. Perfect nights so far: {Save.perfectNights}</color>");
+                lines.Add(L.F("<color={0}><b>Perfect night!</b></color>  <color={1}>All scores 4+, nobody lost or hurt, every bell answered within 15 minutes. Perfect nights so far: {2}</color>", acc, dim, Save.perfectNights));
             else
             {
                 var miss = new List<string>();
-                if (safety < PerfectScore || team < PerfectScore || integ < PerfectScore) miss.Add("a score under 4");
-                if (unexpectedDeath) miss.Add("an unexpected death");
-                if (fell) miss.Add("a fall");
-                if (!bellsOk) miss.Add(maxBell >= 0f ? $"a bell waited {Mathf.RoundToInt(maxBell)} minutes" : "a bell left ringing");
+                if (safety < PerfectScore || team < PerfectScore || integ < PerfectScore) miss.Add(L.T("a score under 4"));
+                if (unexpectedDeath) miss.Add(L.T("an unexpected death"));
+                if (fell) miss.Add(L.T("a fall"));
+                if (!bellsOk) miss.Add(maxBell >= 0f ? L.F("a bell waited {0} minutes", Mathf.RoundToInt(maxBell)) : L.T("a bell left ringing"));
                 if (miss.Count > 0 && miss.Count <= 2)
-                    lines.Add($"<color={dim}>Perfect night missed by {string.Join(" and ", miss)}.</color>");
+                    lines.Add(L.F("<color={0}>Perfect night missed by {1}.</color>", dim, string.Join(" " + L.T("and") + " ", miss)));
             }
 
             // ---- achievements decided in the morning (the live ones are re-checked too)
             var newOnes = new List<string>();
-            void Try(string id, bool cond) { if (cond && Unlock(id)) newOnes.Add(Achievement(id).name); }
+            void Try(string id, bool cond) { if (cond && Unlock(id)) newOnes.Add(L.T(Achievement(id).name)); }
             Try("rec.perfect", perfect);
             Try("rec.rounds", ComfortRounds(sim) >= 3);
             Try("rec.jobs", AllJobsDone(sim));
@@ -299,17 +306,17 @@ namespace NurseShift
                 foreach (var id in tracker.unlockedTonight)
                 {
                     var a = Achievement(id);
-                    if (a != null && !newOnes.Contains(a.name)) newOnes.Add(a.name);
+                    if (a != null && !newOnes.Contains(L.T(a.name))) newOnes.Add(L.T(a.name));
                 }
             if (newOnes.Count > 0)
-                lines.Add($"<color={acc}><b>Achievement{(newOnes.Count > 1 ? "s" : "")}:</b></color>  {string.Join("  ·  ", newOnes)}");
+                lines.Add($"<color={acc}><b>" + (newOnes.Count > 1 ? L.T("Achievements:") : L.T("Achievement:")) + $"</b></color>  {string.Join("  ·  ", newOnes)}");
 
             Persist();
             recordedLine = string.Join("\n", lines);
             return recordedLine;
         }
 
-        static string Plural(int n, string word) => n == 1 ? word : word + "s";
+        static string StarCount(int n) => L.F(n == 1 ? "{0} star" : "{0} stars", n);
 
         // ------------------------------------------------------------------ title panel
 
@@ -328,23 +335,22 @@ namespace NurseShift
             line.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(30, -6), new Vector2(-30, -2));
             var t = panel.transform;
 
-            var kick = UIKit.Text(t, "PERSONAL BESTS", 14, Palette.Cyan, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var kick = UIKit.Text(t, L.T("PERSONAL BESTS"), 14, Palette.Cyan, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             kick.characterSpacing = 6;
             kick.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(30, -38), new Vector2(-30, -16));
-            var perfect = UIKit.Text(t, $"Perfect nights  <color={UIKit.Hex(Palette.Accent)}><b>{s.perfectNights}</b></color>   <color={UIKit.Hex(Palette.TextDim)}>·</color>   Shifts  <b>{s.shifts}</b>", 14, Palette.TextDim, TextAlignmentOptions.TopRight);
+            var perfect = UIKit.Text(t, L.F("Perfect nights  <color={0}><b>{1}</b></color>   <color={2}>·</color>   Shifts  <b>{3}</b>", UIKit.Hex(Palette.Accent), s.perfectNights, UIKit.Hex(Palette.TextDim), s.shifts), 14, Palette.TextDim, TextAlignmentOptions.TopRight);
             perfect.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(30, -38), new Vector2(-30, -16));
 
             // free shifts: two halves
-            FreeSlot(t, "freeNight", "Night shift", 0f);
-            FreeSlot(t, "freeDay", "Day shift", 0.5f);
+            FreeSlot(t, "freeNight", L.T("Night shift"), 0f);
+            FreeSlot(t, "freeDay", L.T("Day shift"), 0.5f);
 
             // career nights: Mon..Sun with mini stars
             for (int i = 0; i < Campaign.Nights; i++)
             {
-                var d = Campaign.Def(i + 1);
                 var e = Best("career" + (i + 1));
                 float x = 30 + i * 72;
-                var l = UIKit.Text(t, d.day.Substring(0, 3) + (e != null && e.stars >= 0 ? $" <color={UIKit.Hex(Palette.Text)}>{e.avg:0.0}</color>" : ""), 12, Palette.TextDim, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+                var l = UIKit.Text(t, Campaign.DayShort(i + 1) + (e != null && e.stars >= 0 ? $" <color={UIKit.Hex(Palette.Text)}>{e.avg:0.0}</color>" : ""), 12, Palette.TextDim, TextAlignmentOptions.TopLeft, FontStyles.Bold);
                 l.rectTransform.At(new Vector2(0, 1), new Vector2(0, 1), new Vector2(x, -94), new Vector2(70, 18));
                 var st = CampaignUI.Stars(t, e != null ? Mathf.Max(0, e.stars) : 0, 13, 2);
                 st.At(new Vector2(0, 1), new Vector2(0, 1), new Vector2(x, -114), new Vector2(45, 14));
@@ -354,7 +360,7 @@ namespace NurseShift
             // achievements
             int have = 0;
             foreach (var a in Achievements) if (Has(a.id)) have++;
-            var ak = UIKit.Text(t, $"ACHIEVEMENTS  <color={UIKit.Hex(Palette.Text)}>{have} / {Achievements.Length}</color>", 12, Palette.Cyan, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+            var ak = UIKit.Text(t, L.T("ACHIEVEMENTS") + $"  <color={UIKit.Hex(Palette.Text)}>{have} / {Achievements.Length}</color>", 12, Palette.Cyan, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
             ak.characterSpacing = 4;
             ak.rectTransform.At(new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(30, -152), new Vector2(190, 26));
             for (int i = 0; i < Achievements.Length; i++)
@@ -366,8 +372,8 @@ namespace NurseShift
             BadgeDef next = null;
             foreach (var a in Achievements) if (!Has(a.id)) { next = a; break; }
             var nx = UIKit.Text(t, next != null
-                    ? $"Next: <color={UIKit.Hex(Palette.Text)}>{next.name}</color>  <color={UIKit.Hex(Palette.TextDim)}>{next.desc}</color>"
-                    : $"<color={UIKit.Hex(Palette.Good)}>Every achievement unlocked.</color>", 12, Palette.TextDim, TextAlignmentOptions.TopLeft);
+                    ? L.F("Next: <color={0}>{1}</color>  <color={2}>{3}</color>", UIKit.Hex(Palette.Text), L.T(next.name), UIKit.Hex(Palette.TextDim), L.T(next.desc))
+                    : $"<color={UIKit.Hex(Palette.Good)}>{L.T("Every achievement unlocked.")}</color>", 12, Palette.TextDim, TextAlignmentOptions.TopLeft);
             nx.textWrappingMode = TextWrappingModes.NoWrap;
             nx.overflowMode = TextOverflowModes.Ellipsis;
             nx.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(30, -194), new Vector2(-30, -174));
@@ -382,7 +388,7 @@ namespace NurseShift
             l.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 1), Vector2.zero, Vector2.zero);
             if (e == null || e.stars < 0)
             {
-                var n = UIKit.Text(node, "not played yet", 13, Palette.TextDim, TextAlignmentOptions.MidlineRight);
+                var n = UIKit.Text(node, L.T("not played yet"), 13, Palette.TextDim, TextAlignmentOptions.MidlineRight);
                 n.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 1), Vector2.zero, Vector2.zero);
                 return;
             }
@@ -491,12 +497,12 @@ namespace NurseShift
 
             var chip = CampaignUI.BadgeChip(card.transform, a, true, 52, false);
             chip.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(22, 26), new Vector2(52, 52));
-            var k = UIKit.Text(card.transform, "ACHIEVEMENT UNLOCKED", 12, a.tint, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var k = UIKit.Text(card.transform, L.T("ACHIEVEMENT UNLOCKED"), 12, a.tint, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             k.characterSpacing = 5;
             k.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(92, -30), new Vector2(-16, -12));
-            var n = UIKit.Text(card.transform, a.name, 22, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+            var n = UIKit.Text(card.transform, L.T(a.name), 22, Palette.Text, TextAlignmentOptions.TopLeft, FontStyles.Bold);
             n.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(92, -58), new Vector2(-16, -28));
-            var d = UIKit.Text(card.transform, a.desc, 13, Palette.TextDim, TextAlignmentOptions.TopLeft);
+            var d = UIKit.Text(card.transform, L.T(a.desc), 13, Palette.TextDim, TextAlignmentOptions.TopLeft);
             d.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 1), new Vector2(92, 8), new Vector2(-16, -60));
 
             StartCoroutine(UIKit.Fade(g, 0, 1, 0.35f));

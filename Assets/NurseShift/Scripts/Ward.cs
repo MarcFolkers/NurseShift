@@ -137,7 +137,7 @@ namespace NurseShift
                 {
                     annIndex = (annIndex + 1) % calling.Count;
                     var b = calling[annIndex];
-                    string where = b.room == "Bay A" ? "BAY A" : b.room == "Side room 1" ? "SR 1" : b.room == "Side room 2" ? "SR 2" : "BAY 7";
+                    string where = b.room == "Bay A" ? L.T("BAY A") : b.room == "Side room 1" ? L.T("SR 1") : b.room == "Side room 2" ? L.T("SR 2") : L.T("BAY 7");
                     builder.annunciator.text = b.patient.inArrest ? $"<color=#FF4D6A>2222  BED {b.patient.bedIndex + 1}</color>" : $"{where}  BED {b.patient.bedIndex + 1}";
                 }
             }
