@@ -261,7 +261,7 @@ namespace NurseShift
             d["{0} of {1} boxes in use   ·   time stands still while you read"] = "{0} van {1} kastjes in gebruik   ·   de tijd staat stil terwijl je leest";
             d["Telemetry streams heart rate, saturation and breathing rate.\nIt cannot hear a patient call for help."] = "Telemetrie geeft hartslag, saturatie en ademfrequentie door.\nHet hoort geen patiënt die om hulp roept.";
             d["Not on telemetry\n<size=80%>you only know what the last obs told you</size>"] = "Niet aan de telemetrie\n<size=80%>je weet alleen wat de laatste controles zeiden</size>";
-            d["DIFFICULTY  ·  change"] = "MOEILIJKHEID  ·  wijzigen";
+            d["DIFFICULTY  ·  change"] = "NIVEAU  ·  wijzig";
             d["RESP"] = "AF";
             d["SpO2"] = "SpO2";
             d["O2"] = "O2";

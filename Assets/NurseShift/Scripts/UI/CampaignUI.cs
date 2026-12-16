@@ -544,10 +544,10 @@ namespace NurseShift
             var t = block.transform;
 
             // stars and rank
-            var st = Stars(t, r.stars, 62, 8);
-            st.At(new Vector2(0, 1), new Vector2(0, 1), new Vector2(30, -54), new Vector2(3 * 70, 62));
+            var st = Stars(t, r.stars, 52, 8);
+            st.At(new Vector2(0, 1), new Vector2(0, 1), new Vector2(30, -26), new Vector2(3 * 60, 52));
             var rk = UIKit.Text(t, $"<size=13><color={UIKit.Hex(Palette.TextDim)}>{L.T("TONIGHT'S RATING")}</color></size>\n{r.rank}", 28, Palette.Accent, TextAlignmentOptions.TopLeft, FontStyles.Bold);
-            rk.rectTransform.Place(new Vector2(0, 1), new Vector2(0.33f, 1), new Vector2(30, -170), new Vector2(0, -96));
+            rk.rectTransform.Place(new Vector2(0, 1), new Vector2(0.33f, 1), new Vector2(30, -204), new Vector2(0, -90));
             rk.enableAutoSizing = true; rk.fontSizeMin = 16; rk.fontSizeMax = 28;
 
             if (r.night > 0)

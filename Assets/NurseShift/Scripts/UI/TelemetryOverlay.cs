@@ -244,7 +244,7 @@ namespace NurseShift
                         u.labels[j].color = Palette.A(col[j], 0.7f);
                         u.values[j].text = val[j] ?? "";
                         u.values[j].color = col[j];
-                        u.values[j].fontSize = v.monitored || v.summary ? (j == 0 ? 46 : 36) : (j == 0 ? 46 : 28);
+                        UIKit.SetSize(u.values[j], v.monitored || v.summary ? (j == 0 ? 46 : 36) : (j == 0 ? 46 : 28));
                     }
                     u.waveMsg.text = v.summary ? L.T("Telemetry streams heart rate, saturation and breathing rate.\nIt cannot hear a patient call for help.")
                         : v.empty ? "" : v.inactive ? "" : !v.monitored ? L.T("Not on telemetry\n<size=80%>you only know what the last obs told you</size>")

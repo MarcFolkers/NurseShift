@@ -305,7 +305,7 @@ namespace NurseShift
 
         void Update()
         {
-            if (!root || hidden || Time.unscaledTime < readyAt) return;
+            if (!root || hidden || Time.unscaledTime < readyAt || LearnBook.IsOpen) return;
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb == null) return;
             for (int k = 0; k < keys.Count && k < 9; k++)
@@ -423,6 +423,14 @@ namespace NurseShift
             if (HandoverGame.LastScore >= 0) Txt(content, L.F("-  Bedside handover: {0}/100", HandoverGame.LastScore), 18, Palette.A(Palette.Text, 0.9f), FontStyles.Normal);
             Txt(content, "-  " + TeamBreaks.SummaryLine(sim), 18, Palette.A(Palette.Text, 0.9f), FontStyles.Normal);
 
+            // ---------------- what you learned this shift (also kept in the learning book on the title screen)
+            if (LearnCards.Session.Count > 0)
+            {
+                Space(content, 10);
+                Txt(content, ShiftSim.StartHour == 7 ? L.T("WHAT YOU LEARNED THIS SHIFT") : L.T("WHAT YOU LEARNED TONIGHT"), 14, Palette.Cyan, FontStyles.Bold, 6);
+                foreach (var key in LearnCards.Session) LearnBook.NoteBlock(content, key);
+            }
+
             Space(content, 10);
             Txt(content, ShiftSim.StartHour == 7 ? L.T("YOUR SHIFT, DECISION BY DECISION") : L.T("YOUR NIGHT, DECISION BY DECISION"), 14, Palette.TextDim, FontStyles.Bold, 6);
             foreach (var e in sim.log) Txt(content, e.text, 16, Color.Lerp(e.color, Palette.Text, 0.35f), FontStyles.Normal);
@@ -445,7 +453,7 @@ namespace NurseShift
                 bool weekDone = Campaign.WeekFinished;
                 int next = Campaign.NextNight;
                 if (weekDone) AddKey(btnRow, L.T("See how your week ends"), true, ShowEnding);
-                else AddKey(btnRow, L.F("Next: night {0}", next) + "  <size=15>(" + L.T(Campaign.Def(next).title) + ")</size>", true, () => ShowShop(next));
+                else AddKey(btnRow, L.F("Next: night {0}", next) + "\n<size=15>(" + L.T(Campaign.Def(next).title) + ")</size>", true, () => ShowShop(next));
                 AddKey(btnRow, L.F("Replay night {0}", night), false, () => { busy = true; restart?.Invoke(); });
                 AddKey(btnRow, L.T("Title screen"), false, () => { busy = true; Campaign.ToTitle(); });
                 AddKey(btnRow, L.T("Quit"), false, () => quit?.Invoke());
@@ -453,7 +461,7 @@ namespace NurseShift
             else
             {
                 AddKey(btnRow, ShiftSim.StartHour == 7 ? L.T("Live this shift again") : L.T("Live this night again"), true, () => { busy = true; restart?.Invoke(); });
-                if (Campaign.HasCareer && Campaign.Save.night > 1) AddKey(btnRow, L.T("Continue career") + "  <size=15>(" + L.F("night {0}", Campaign.NextNight) + ")</size>", false, () => { busy = true; Campaign.PlayNight(Campaign.NextNight); });
+                if (Campaign.HasCareer && Campaign.Save.night > 1) AddKey(btnRow, L.T("Continue career") + "\n<size=15>(" + L.F("night {0}", Campaign.NextNight) + ")</size>", false, () => { busy = true; Campaign.PlayNight(Campaign.NextNight); });
                 else AddKey(btnRow, L.T("Start a career"), false, () => { busy = true; if (Campaign.HasCareer) Campaign.PlayNight(1); else Campaign.NewCareer(); });
                 AddKey(btnRow, L.T("Quit"), false, () => quit?.Invoke());
             }

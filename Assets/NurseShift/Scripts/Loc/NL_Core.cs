@@ -252,10 +252,10 @@ namespace NurseShift
         static void AddCoreBootstrap(Dictionary<string, string> d)
         {
             d["Sound settings"] = "Geluid";
-            d["LANGUAGE  ·  change"] = "TAAL  ·  wijzigen";
+            d["LANGUAGE  ·  change"] = "TAAL  ·  wijzig";
             d["Sound muted (M)"] = "Geluid uit (M)";
             d["Sound on (M)"] = "Geluid aan (M)";
-            d["TIME PASSES WHILE YOU WORK"] = "DE TIJD LOOPT DOOR TERWIJL JE WERKT";
+            d["TIME PASSES WHILE YOU WORK"] = "DE TIJD LOOPT DOOR";
             d["Waiting at the station  ·  until {0}"] = "Wachten bij de balie  ·  tot {0}";
             d["WAITING  -  ESC TO STOP"] = "WACHTEN  -  ESC OM TE STOPPEN";
             d["Walk the ward with WASD. Press E at a bed, Tab for the ward board."] = "Loop over de afdeling met WASD. Druk E bij een bed, Tab voor het afdelingsbord.";

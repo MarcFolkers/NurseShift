@@ -133,7 +133,8 @@ namespace NurseShift
                 DifficultyUI.BuildTitleToggle(title.root, new Vector2(802, -412), _ => audioFx.Play("click"));
                 LearnMode.BuildTitleToggle(title.root, new Vector2(1036, -412), _ => audioFx.Play("click"));
                 Records.BuildPanel(title.root);
-                TitlePill.Make(title.root, "Language", new Vector2(1270, -412), new Vector2(200, 60), L.T("LANGUAGE  ·  change"),
+                LearnBook.BuildTitleButton(title.root, audioFx.Play);
+                TitlePill.Make(title.root, "Language", new Vector2(1272, -412), new Vector2(196, 60), L.T("LANGUAGE  ·  change"),
                     () => L.NL ? "Nederlands" : "English",
                     () => L.NL ? new Color(1f, 0.55f, 0.15f) : Palette.Accent,
                     () =>
@@ -281,6 +282,18 @@ namespace NurseShift
             if (kb.f9Key.wasPressedThisFrame && (inspect >= 0 || scenic >= 0)) { inspect = -1; scenic = -1; player.controlsCamera = started && !reportShown; }
             if (kb.f4Key.wasPressedThisFrame && started && !reportShown && Application.isEditor) sim.minute = Mathf.Max(sim.minute, ShiftSim.ShiftLength - 0.5f);   // editor only: jump to the end of the shift
             if (kb.f3Key.wasPressedThisFrame && started && !reportShown && Application.isEditor) sim.minute = Mathf.Min(sim.minute + 30f, ShiftSim.ShiftLength - 1f);   // editor only: skip 30 minutes
+            // editor only: F2 calls the rapid response team to the sickest patient, Shift+F2 makes that patient arrest,
+            // (to see the response team walk in and do compressions)
+            if (kb.f2Key.wasPressedThisFrame && started && !reportShown && Application.isEditor)
+            {
+                Patient worst = null;
+                foreach (var pp in sim.patients) if (pp.Active && !pp.dnacpr && pp.bedIndex >= 0 && (worst == null || pp.severity > worst.severity)) worst = pp;
+                if (worst != null)
+                {
+                    if (kb.shiftKey.isPressed) worst.severity = 0.99f;
+                    else { worst.doctorRequested = false; worst.treated = false; sim.RequestDoctor(worst, sim.Charge, true); }
+                }
+            }
             if (kb.mKey.wasPressedThisFrame) { GameSettings.Muted = !GameSettings.Muted; sim.Say(GameSettings.Muted ? L.T("Sound muted (M)") : L.T("Sound on (M)"), Palette.TextDim); }
             if (kb.f8Key.wasPressedThisFrame) scenic = -1;
             if (kb.f5Key.wasPressedThisFrame && started) { scenic = (scenic + 1) % ScenicShots.Length; inspect = -1; }

@@ -163,8 +163,9 @@ namespace NurseShift
             c.sub.overflowMode = TextOverflowModes.Ellipsis;
 
             c.tag = UIKit.Text(border.transform, "", 13, Palette.Accent, TextAlignmentOptions.BottomLeft, FontStyles.Bold);
-            c.tag.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(66, 10), new Vector2(-96, 32));
-            c.tag.characterSpacing = 3;
+            c.tag.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(66, 10), new Vector2(-152, 32));
+            c.tag.characterSpacing = 1;
+            c.tag.textWrappingMode = TextWrappingModes.NoWrap;
 
             var cb = UIKit.Bar(border.transform, Palette.A(Palette.PanelLine, 0.8f), Palette.Good, out c.comfortFill);
             cb.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(22, 34), new Vector2(-260, 38));
@@ -172,12 +173,12 @@ namespace NurseShift
             cb.gameObject.SetActive(false);
 
             c.newsBg = UIKit.Panel(border.transform, "News", Palette.Stale);
-            c.newsBg.rectTransform.At(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-14, 10), new Vector2(64, 50));
+            c.newsBg.rectTransform.At(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-14, 12), new Vector2(64, 48));
             c.newsBg.raycastTarget = false;
             c.news = UIKit.Text(c.newsBg.transform, "?", 28, Palette.Panel, TextAlignmentOptions.Center, FontStyles.Bold);
             c.news.rectTransform.Fill();
-            c.obsAge = UIKit.Text(border.transform, "", 12, Palette.TextDim, TextAlignmentOptions.Center);
-            c.obsAge.rectTransform.At(new Vector2(1, 0), new Vector2(1, 0), new Vector2(-2, 4), new Vector2(120, 18));
+            c.obsAge = UIKit.Text(border.transform, "", 12, Palette.TextDim, TextAlignmentOptions.BottomRight);
+            c.obsAge.rectTransform.At(new Vector2(1, 0), new Vector2(1, 0), new Vector2(-12, 8), new Vector2(140, 18));
             c.obsAge.textWrappingMode = TextWrappingModes.NoWrap;
 
             var click = border.gameObject.AddComponent<Clickable>();
@@ -272,9 +273,10 @@ namespace NurseShift
                 var b = UIKit.Btn(t, names[i], NurseView.TaskColor(k), Palette.Panel, 17, () => DoAction(k), out var label);
                 var brt = (RectTransform)b.transform;
                 brt.Place(new Vector2(col * 0.5f, 0), new Vector2(col * 0.5f + 0.5f, 0), new Vector2(col == 0 ? 16 : 5, 96 - row * 80), new Vector2(col == 0 ? -5 : -16, 170 - row * 80));
-                label.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(8, 22), new Vector2(-8, -6));
-                var sub = UIKit.Text(b.transform, "", 12, Palette.A(Palette.Panel, 0.8f), TextAlignmentOptions.Bottom);
-                sub.rectTransform.Fill(8);
+                label.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(8, 30), new Vector2(-8, -4));
+                var sub = UIKit.Text(b.transform, "", 12, Palette.A(Palette.Panel, 0.8f), TextAlignmentOptions.Center);
+                sub.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(6, 3), new Vector2(-6, 32));
+                sub.lineSpacing = -8;
                 actionButtons[k] = (b, label, sub);
             }
         }
@@ -358,8 +360,11 @@ namespace NurseShift
             stripe.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(8, 10), new Vector2(13, -10));
             var t = UIKit.Text(img.transform, msg, 16, Palette.Text, TextAlignmentOptions.MidlineLeft);
             t.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(26, 0), new Vector2(-14, 0));
-            t.textWrappingMode = TextWrappingModes.NoWrap;
-            t.overflowMode = TextOverflowModes.Ellipsis;
+            t.enableAutoSizing = false;
+            t.fontSize = 16;
+            // long messages wrap onto a second line; the toast grows to fit
+            float h = t.GetPreferredValues(msg, 600f - 40f, 0f).y;
+            rt.sizeDelta = new Vector2(600, Mathf.Max(46f, h + 22f));
             var g = img.gameObject.AddComponent<CanvasGroup>();
             StartCoroutine(UIKit.Fade(g, 0, 1, 0.25f));
             StartCoroutine(UIKit.Pop(img.transform, 0.3f, 0, 0.85f));

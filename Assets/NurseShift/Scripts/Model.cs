@@ -126,6 +126,7 @@ namespace NurseShift
         public int bedIndex;
         public Color blanket, skin;
         public bool alertPending;   // new obs scored 5+ and the team has not been prompted yet
+        public float softAlertAt = -1f;   // minute a NEWS 5-6 was flagged without a pop-up (a doctor is due within the hour)
 
         // cardiac telemetry (see the telemetry section in ShiftSim)
         public bool onTelemetry, leadsOff;

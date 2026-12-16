@@ -77,6 +77,7 @@ namespace NurseShift
             AddEvents(dict);
             AddCareer(dict);
             AddExtras(dict);
+            AddRound6(dict);
             return dict;
         }
 
@@ -96,5 +97,6 @@ namespace NurseShift
         static partial void AddEvents(Dictionary<string, string> d);  // WardEvents, MedRound, TeamBreaks, Atmosphere
         static partial void AddCareer(Dictionary<string, string> d);  // Campaign, CampaignUI, Records
         static partial void AddExtras(Dictionary<string, string> d);  // anything else
+        static partial void AddRound6(Dictionary<string, string> d);  // response team, NEWS nudges, learning book
     }
 }

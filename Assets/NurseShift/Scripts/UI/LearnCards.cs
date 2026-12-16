@@ -164,12 +164,57 @@ namespace NurseShift
             return key != null && Notes.TryGetValue(Normalize(key), out note);
         }
 
+        // ------------------------------------------------------------------ what you learned (this shift + all time)
+
+        const string BookKey = "NurseShift.LearnedNotes";
+        static readonly List<string> session = new List<string>();
+        static HashSet<string> book;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { session.Clear(); book = null; }
+
+        /// <summary>Notes that came up this shift, in order (learning mode on or off).</summary>
+        public static IReadOnlyList<string> Session => session;
+
+        /// <summary>All note keys, in the order of the table.</summary>
+        public static IEnumerable<string> AllKeys => Notes.Keys;
+
+        public static int Total => Notes.Count;
+
+        static HashSet<string> Book()
+        {
+            if (book != null) return book;
+            book = new HashSet<string>();
+            foreach (var k in PlayerPrefs.GetString(BookKey, "").Split(','))
+                if (!string.IsNullOrEmpty(k) && Notes.ContainsKey(k)) book.Add(k);
+            return book;
+        }
+
+        /// <summary>True once this note has come up in any shift.</summary>
+        public static bool Learned(string key) => Book().Contains(key);
+        public static int LearnedCount => Book().Count;
+
+        /// <summary>Remembers that this note came up, for the report and the learning book.</summary>
+        public static void Record(string key)
+        {
+            key = Normalize(key);
+            if (key == null || !Notes.ContainsKey(key)) return;
+            if (!session.Contains(key)) session.Add(key);
+            if (Book().Add(key))
+            {
+                PlayerPrefs.SetString(BookKey, string.Join(",", book));
+                PlayerPrefs.Save();
+            }
+        }
+
         /// <summary>Shows the "Why it matters" card for this dilemma id or event kind (learning mode only, once per key per shift).</summary>
         public static void Show(Transform canvas, string key)
         {
-            if (!LearnMode.On || canvas == null) return;
+            if (canvas == null) return;
             key = Normalize(key);
             if (!Notes.ContainsKey(key)) return;
+            Record(key);
+            if (!LearnMode.On) return;
             var host = canvas.GetComponent<LearnCardHost>();
             if (!host) host = canvas.gameObject.AddComponent<LearnCardHost>();
             host.Enqueue(key);
@@ -179,6 +224,7 @@ namespace NurseShift
         public static void Watch(ShiftSim sim, Transform canvas)
         {
             if (sim == null || canvas == null) return;
+            session.Clear();   // a new shift starts
             var host = canvas.GetComponent<LearnCardHost>();
             if (!host) host = canvas.gameObject.AddComponent<LearnCardHost>();
             host.sim = sim;
@@ -280,7 +326,7 @@ namespace NurseShift
 
         void Update()
         {
-            if (sim != null && LearnMode.On) Poll();
+            if (sim != null) Poll();
             if (current == null || outer == null) return;
 
             bool hidden = OtherUiOpen();

@@ -76,7 +76,7 @@ namespace NurseShift
             // ---------------------------------------------------------------- 23:00 Handover
             Add("handover", () => true, () => new Dilemma
             {
-                speaker = L.T("Priya, day nurse"), tint = Palette.Calm,
+                speaker = ShiftSim.StartHour == 7 ? L.T("Priya, night nurse") : L.T("Priya, late shift"), tint = Palette.Calm,
                 title = L.T("Handover"),
                 body = L.T("Priya has her coat on. \"I'm so sorry, I'm already forty minutes late for my son. It was chaos today. Can we keep handover quick?\"\n\n") +
                        (N == 1 ? L.T("You have six patients you have never met.") : L.F("You have {0} patients, and some of them are new to you.", sim.patients.Count)) + L.T(" The last full set of observations was taken at 19:00."),
@@ -655,7 +655,7 @@ namespace NurseShift
             var you = sim.Charge;
 
             // NEWS 5+ : urgent review
-            Add("news5-" + p.id, () => p.Active && p.hasObs && p.alertPending && p.observedNews >= 5 && p.observedNews < 7 && !p.doctorRequested && !p.dnacpr, () => { p.alertPending = false; return new Dilemma
+            Add("news5-" + p.id, () => p.Active && p.hasObs && p.alertPending && p.observedNews >= 5 && p.observedNews < 7 && !p.doctorRequested && !p.dnacpr && !sim.flags.Contains("news5Shown"), () => { p.alertPending = false; sim.flags.Add("news5Shown"); return new Dilemma
             {
                 speaker = L.T("Early warning score"), tint = Palette.High, focus = p,
                 title = L.F("NEWS {0}: {1}", p.observedNews, p.name),

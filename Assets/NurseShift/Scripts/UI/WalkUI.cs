@@ -162,8 +162,9 @@ namespace NurseShift
             until = UIKit.Text(top.transform, "", 16, Palette.TextDim, TextAlignmentOptions.Bottom);
             until.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(0, 26), new Vector2(0, 0));
             state = UIKit.Text(top.transform, "", 14, Palette.Accent, TextAlignmentOptions.Bottom, FontStyles.Bold);
-            state.characterSpacing = 4;
-            state.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(0, 8), new Vector2(0, 0));
+            state.characterSpacing = 3;
+            state.textWrappingMode = TextWrappingModes.NoWrap;   // one line under the clock; shrinks to fit
+            state.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(10, 8), new Vector2(-10, 0));
 
             var obj = UIKit.Panel(root, "Objectives", Palette.A(Palette.Panel, 0.72f));
             obj.rectTransform.At(new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -24), new Vector2(520, 300));

@@ -151,7 +151,21 @@ namespace NurseShift
             t.raycastTarget = false;
             t.textWrappingMode = TextWrappingModes.Normal;
             t.overflowMode = TextOverflowModes.Overflow;
+            // Shrink-to-fit: text never spills out of its box (longer Dutch strings, live values).
+            // Preferred sizes (layout groups, fitters) still use the full size, so fitting text is unchanged.
+            t.enableAutoSizing = true;
+            t.fontSizeMax = size;
+            t.fontSizeMin = Mathf.Max(9f, size * 0.6f);
+            rt.gameObject.AddComponent<TextFitGuard>();
             return t;
+        }
+
+        /// <summary>Sets the size of a text made by UIKit.Text (respects shrink-to-fit).</summary>
+        public static void SetSize(TextMeshProUGUI t, float size)
+        {
+            if (!t) return;
+            t.fontSize = size;
+            if (t.enableAutoSizing) { t.fontSizeMax = size; t.fontSizeMin = Mathf.Max(9f, size * 0.6f); }
         }
 
         public static UnityEngine.UI.Button Btn(Transform parent, string label, Color fill, Color textColor, float fontSize, Action onClick, out TextMeshProUGUI text)
@@ -268,5 +282,27 @@ namespace NurseShift
         public void OnPointerClick(PointerEventData e) => onClick?.Invoke();
         public void OnPointerEnter(PointerEventData e) => onHover?.Invoke(true);
         public void OnPointerExit(PointerEventData e) => onHover?.Invoke(false);
+    }
+
+    /// <summary>
+    /// Texts whose box has (almost) no height are meant to overflow (labels placed on a point): turn shrink-to-fit
+    /// off for those once the layout has settled, so they keep their full size.
+    /// </summary>
+    public class TextFitGuard : MonoBehaviour
+    {
+        System.Collections.IEnumerator Start()
+        {
+            yield return null;
+            var t = GetComponent<TextMeshProUGUI>();
+            if (!t || !t.enableAutoSizing) yield break;
+            var r = t.rectTransform.rect;
+            bool clips = t.overflowMode == TextOverflowModes.Ellipsis || t.overflowMode == TextOverflowModes.Truncate;
+            if (clips || r.height < t.fontSizeMax * 0.9f || r.width < t.fontSizeMax * 1.5f)
+            {
+                t.enableAutoSizing = false;
+                t.fontSize = t.fontSizeMax;
+            }
+            Destroy(this);
+        }
     }
 }

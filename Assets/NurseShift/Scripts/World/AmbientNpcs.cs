@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace NurseShift
 {
-    public enum AmbientKind { Cleaner, Porter, SiteManager, Physio, Pharmacist, Doctor }
+    public enum AmbientKind { Cleaner, Porter, SiteManager, Physio, Pharmacist, Doctor, SitNurse, IcDoctor, Colleague }
 
     /// <summary>
     /// Ambient hospital life: a cleaner with a trolley, a porter, the night site manager (or a physio and
@@ -129,6 +129,7 @@ namespace NurseShift
                 if (!doctor) doctor = Get(AmbientKind.Doctor);
                 if (!doctor.gameObject.activeSelf) doctor.BeginVisit();
             }
+            Emergencies();
             for (int i = 0; i < visits.Count; i++)
             {
                 var v = visits[i];
@@ -140,6 +141,52 @@ namespace NurseShift
                 v.done = true; visits[i] = v;
                 npc.BeginVisit();
             }
+        }
+
+        // ------------------------------------------------------------------ emergencies: people really come
+
+        readonly Dictionary<int, float> colleagueCalled = new Dictionary<int, float>();
+
+        /// <summary>
+        /// A rapid response call brings the SIT (nurse + IC doctor) to the bedside, a cardiac arrest brings the
+        /// resuscitation team (three people, one doing compressions), and a red monitor alarm that nobody answers
+        /// brings a colleague from the ward next door to stand with the patient until someone from your team arrives.
+        /// </summary>
+        void Emergencies()
+        {
+            foreach (var p in sim.patients)
+            {
+                if (!p.Active || p.bedIndex < 0) continue;
+                if (p.inArrest && !p.dnacpr)
+                {
+                    Dispatch(AmbientKind.SitNurse, p, 0, true);
+                    Dispatch(AmbientKind.IcDoctor, p, 1, true);
+                    Dispatch(AmbientKind.Colleague, p, 2, true);
+                }
+                else if (p.rapidResponse && p.doctorRequested && !p.treated && sim.minute >= p.doctorArrivesAt - 6f)
+                {
+                    Dispatch(AmbientKind.SitNurse, p, 0, false);
+                    Dispatch(AmbientKind.IcDoctor, p, 1, false);
+                }
+                else if (p.onTelemetry && p.teleLevel == 2 && !p.teleAcked && sim.minute - p.teleAlarmSince >= 3f
+                         && (!colleagueCalled.TryGetValue(p.id, out var last) || sim.minute - last > 60f))
+                {
+                    if (Dispatch(AmbientKind.Colleague, p, 2, false)) colleagueCalled[p.id] = sim.minute;
+                }
+            }
+        }
+
+        bool Dispatch(AmbientKind kind, Patient p, int spot, bool arrest)
+        {
+            var n = Get(kind);
+            if (n.gameObject.activeSelf)
+            {
+                // already with this patient: an arrest upgrades the call
+                if (n.emergencyPatient == p && arrest && !n.arrestCall) n.arrestCall = true;
+                return false;
+            }
+            n.BeginEmergency(p, spot, arrest);
+            return true;
         }
 
         AmbientNpc Get(AmbientKind kind)
@@ -258,6 +305,21 @@ namespace NurseShift
                     npcName = "Dr. Kemal"; role = L.T("doctor on call"); female = false;
                     skin = Palette.Skin[2]; outfit = CharacterFactory.Outfit.Doctor;
                     cloth = new Color(0.93f, 0.95f, 0.97f); hair = "Hair_SimpleParted"; hairCol = Palette.Hair; height = 1.8f;
+                    break;
+                case AmbientKind.SitNurse:
+                    npcName = "Ilse"; role = L.T("rapid response nurse"); female = true;
+                    skin = Palette.Skin[0]; outfit = CharacterFactory.Outfit.Scrubs;
+                    cloth = new Color(0.13f, 0.2f, 0.42f); hair = "Hair_Buns"; hairCol = new Color(0.62f, 0.42f, 0.2f); height = 1.7f;
+                    break;
+                case AmbientKind.IcDoctor:
+                    npcName = "Dr. Visser"; role = L.T("ICU doctor"); female = false;
+                    skin = Palette.Skin[1]; outfit = CharacterFactory.Outfit.Scrubs;
+                    cloth = new Color(0.24f, 0.5f, 0.42f); hair = "Hair_Buzzed"; hairCol = Palette.HairGrey; height = 1.85f;
+                    break;
+                case AmbientKind.Colleague:
+                    npcName = "Ruben"; role = L.T("nurse from ward 4A"); female = false;
+                    skin = Palette.Skin[3]; outfit = CharacterFactory.Outfit.Scrubs;
+                    cloth = new Color(0.5f, 0.36f, 0.66f); hair = "Hair_SimpleParted"; hairCol = Palette.Hair; height = 1.78f;
                     break;
                 default:
                     npcName = "Noor"; role = L.T("pharmacist"); female = true;
@@ -514,6 +576,9 @@ namespace NurseShift
                 case AmbientKind.SiteManager: yield return ManagerVisit(); break;
                 case AmbientKind.Physio: yield return PhysioVisit(); break;
                 case AmbientKind.Doctor: yield return DoctorVisit(); break;
+                case AmbientKind.SitNurse:
+                case AmbientKind.IcDoctor:
+                case AmbientKind.Colleague: yield return EmergencyVisit(); break;
                 default: yield return PharmacistVisit(); break;
             }
             yield return Route("outside", WardLayout.Outside);
@@ -682,6 +747,104 @@ namespace NurseShift
             yield return Face(new Vector3(-0.9f, 0, 0f));
             yield return TalkFor(3f);
             Say(NextLine(), Palette.Calm);
+        }
+
+        // ------------------------------------------------------------------ emergency call to a bed
+
+        [System.NonSerialized] public Patient emergencyPatient;
+        [System.NonSerialized] public bool arrestCall;
+        int emergencySpot;
+        bool cpr;
+
+        public void BeginEmergency(Patient p, int spot, bool arrest)
+        {
+            emergencyPatient = p;
+            emergencySpot = spot;
+            arrestCall = arrest;
+            cpr = false;
+            BeginVisit();
+        }
+
+        bool EmergencyGoesOn(Patient p, float since)
+        {
+            if (p == null) return false;
+            if (arrestCall) return p.inArrest || sim.minute - since < 4f;   // a short aftermath, then back to their own wards
+            if (!p.Active) return false;
+            if (kind == AmbientKind.Colleague) return p.teleLevel == 2 && !p.teleAcked && sim.minute - since < 25f;
+            return (p.rapidResponse && !p.treated) || sim.minute - since < 12f;
+        }
+
+        IEnumerator EmergencyVisit()
+        {
+            var p = emergencyPatient;
+            if (p == null || p.bedIndex < 0) yield break;
+            int bi = Mathf.Clamp(p.bedIndex, 0, WardLayout.Beds.Length - 1);
+            var slot = WardLayout.Beds[bi];
+            var head = WardLayout.BedPanels[Mathf.Clamp(bi, 0, WardLayout.BedPanels.Length - 1)].pos;
+            head.y = 0f;
+            var axis = head - slot.pos; axis.y = 0f; axis.Normalize();        // towards the head of the bed
+            var side = new Vector3(axis.z, 0f, -axis.x);
+            float sgn = emergencySpot == 1 ? -1f : 1f;
+            var foot = slot.pos - axis * 1.45f;
+            var corner = foot + side * sgn * 0.95f;
+            var spot = emergencySpot == 2 ? foot + side * 0.15f : slot.pos + side * sgn * 0.95f + axis * 0.2f;
+            var chest = slot.pos + axis * 0.35f;
+
+            bool colleagueAlarm = kind == AmbientKind.Colleague && !arrestCall;
+            if (arrestCall && p.inArrest)
+            {
+                // the arrest call plays out behind the dilemma: when it closes, the team is already working at the bed
+                transform.localPosition = spot;
+                var look = chest - spot; look.y = 0f;
+                if (look.sqrMagnitude > 0.001f) transform.localRotation = Quaternion.LookRotation(look.normalized);
+                node = NavGraph.N(slot.approach);
+                faceTarget = chest;
+            }
+            else
+            {
+                yield return RouteFast(slot.approach, NavGraph.Nodes[NavGraph.N(slot.approach)], colleagueAlarm ? 2.0f : 2.8f);
+                if (!arrestCall && !p.Active) { emergencyPatient = null; yield break; }
+                if (emergencySpot != 2) yield return WalkTo(corner, 1.8f);
+                yield return WalkTo(spot, 1.5f);
+                yield return Face(chest);
+            }
+            float since = sim.minute;
+
+            if (arrestCall) Say(ArrestLine(), Palette.Critical);
+            else if (colleagueAlarm) Say(L.F("Bed {0} was alarming red - I'll stay with {1} until one of you gets here.", p.bedIndex + 1, Title(p)), Palette.High);
+            else if (kind == AmbientKind.SitNurse) Say(L.F("Rapid response team. What's going on with {0}?", Title(p)), Palette.Critical);
+            else Say(L.T("Let's get a blood gas and a second line. Can someone grab the notes?"), Palette.Critical);
+
+            float t = 0f;
+            while (EmergencyGoesOn(p, since) && t < 300f)
+            {
+                if (arrestCall && !colleagueAlarm && emergencySpot == 0 && p.inArrest) cpr = true; else cpr = false;
+                if (arrestCall && kind == AmbientKind.Colleague) since = Mathf.Min(since, sim.minute);   // stays for the whole call
+                talkingAnim = !cpr && (Mathf.Repeat(t, 9f) < 3.5f);
+                if (Pace > 0f) t += Time.deltaTime;
+                yield return null;
+            }
+            cpr = false;
+            talkingAnim = false;
+            yield return Wait(2f);
+            if (p.dead) { if (emergencySpot == 0) Say(L.T("We stop here. Thank you, everyone."), Palette.TextDim); }
+            else if (colleagueAlarm) Say(p.teleAcked ? L.T("Your colleague's here. Back to 4A - shout if you need me.") : L.T("I have to get back to 4A. Someone from your team needs to look at this."), Palette.TextDim);
+            else if (emergencySpot == 0) Say(arrestCall ? L.T("Okay. We'll debrief later - you did well.") : L.T("Stable for now. Call us again if the score climbs."), Palette.Good);
+            emergencyPatient = null;
+            arrestCall = false;
+            if (emergencySpot != 2) yield return WalkTo(corner);
+            yield return WalkTo(foot);
+            yield return WalkTo(NavGraph.Nodes[NavGraph.N(slot.approach)]);
+        }
+
+        string ArrestLine()
+        {
+            switch (kind)
+            {
+                case AmbientKind.SitNurse: return L.T("Starting compressions! Get the crash trolley!");
+                case AmbientKind.IcDoctor: return L.T("Pads on, rhythm check. Everyone clear!");
+                default: return L.T("I'll take the airway. Bag and mask!");
+            }
         }
 
         IEnumerator RouteFast(string toNode, Vector3 final, float speed)
@@ -885,6 +1048,26 @@ namespace NurseShift
             if (!shoulderL || !shoulderR || !elbowL || !elbowR) return;
             float t = Time.time + seed;
             bool talkingNow = talkTimer > 0f || (talkingAnim && !moving);
+            if (body)
+            {
+                if (cpr && !moving)
+                {
+                    // chest compressions, about 110 a minute
+                    float c = Mathf.Abs(Mathf.Sin(Time.time * Mathf.PI * 1.83f));
+                    body.localPosition = new Vector3(0f, -0.06f * c, 0f);
+                    body.localRotation = Quaternion.Euler(28f + 6f * c, 0f, 0f);
+                    shoulderL.localRotation = Quaternion.Euler(-62f, 0, 10f);
+                    shoulderR.localRotation = Quaternion.Euler(-62f, 0, -10f);
+                    elbowL.localRotation = Quaternion.Euler(-4f, 0, 0);
+                    elbowR.localRotation = Quaternion.Euler(-4f, 0, 0);
+                    return;
+                }
+                if (body.localPosition != Vector3.zero || body.localRotation != Quaternion.identity)
+                {
+                    body.localPosition = Vector3.zero;
+                    body.localRotation = Quaternion.identity;
+                }
+            }
             switch (pose)
             {
                 case Pose.Push:
@@ -1009,6 +1192,20 @@ namespace NurseShift
                         "Fresh obs before you bleep me, please. It saves us both time.",
                         "If anything changes, ring me straight away.",
                         "I've written it all in the notes. Off to 6A now.",
+                    };
+                case AmbientKind.SitNurse:
+                case AmbientKind.IcDoctor:
+                    return new[]
+                    {
+                        "Call us early. We'd rather come for nothing than come too late.",
+                        "A good SBAR on the phone saves us minutes.",
+                        "Fresh obs every 15 minutes for now, please.",
+                    };
+                case AmbientKind.Colleague:
+                    return new[]
+                    {
+                        "4A is quiet for once, so I came over.",
+                        "Your monitor was screaming. I couldn't just walk past.",
                     };
                 default:
                     return new[]

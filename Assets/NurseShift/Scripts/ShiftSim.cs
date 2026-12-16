@@ -457,6 +457,26 @@ namespace NurseShift
                     Play("bell");
                     Changed(p);
                 }
+                // NEWS 5-6 after the first one of the shift: a quiet nudge instead of another pop-up
+                if (p.alertPending && flags.Contains("news5Shown") && p.observedNews >= 5 && p.observedNews < 7 && !p.doctorRequested && !p.dnacpr)
+                {
+                    p.alertPending = false;
+                    p.softAlertAt = minute;
+                    Say(L.F("NEWS {0} for {1}: a doctor should review within the hour. Call one at the bed or on the board.", p.observedNews, p.name), Palette.High);
+                    Play("alert");
+                    Changed(p);
+                }
+                if (p.softAlertAt >= 0f && (p.doctorRequested || p.observedNews < 5)) p.softAlertAt = -1f;
+                else if (p.softAlertAt >= 0f && minute - p.softAlertAt > 60f)
+                {
+                    p.softAlertAt = -1f;
+                    if (!flags.Contains("delayed" + p.id))
+                    {
+                        flags.Add("delayed" + p.id);
+                        Log(L.F("{0}  NEWS {1} for {2}: nobody called a doctor within the hour.", Now, p.observedNews, p.name), Palette.Warn);
+                    }
+                }
+
                 if (p.callBell && minute - p.callBellSince > 45f && !flags.Contains("bellIgnored" + p.id))
                 {
                     flags.Add("bellIgnored" + p.id);

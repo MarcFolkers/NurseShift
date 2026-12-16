@@ -133,13 +133,14 @@ namespace NurseShift
             g = gb; ward = w; sim = s;
             var card = UIKit.Card(canvas, "Ward jobs", Palette.A(Palette.Panel, 0.86f), Palette.A(Palette.PanelLine, 0.9f));
             var outer = (RectTransform)card.transform.parent.parent;
-            outer.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(26, 40), new Vector2(430, 320));
+            outer.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(26, 40), new Vector2(540, 270));
             outer.SetAsFirstSibling();
             group = outer.gameObject.AddComponent<CanvasGroup>();
             group.alpha = 0f;
             group.blocksRaycasts = false;
             text = UIKit.Text(card.transform, "", 16, Palette.Text);
             text.lineSpacing = 4;
+            text.textWrappingMode = TextWrappingModes.NoWrap;   // one line per job; shrinks to fit instead of wrapping
             text.rectTransform.Fill(18f);
         }
 
